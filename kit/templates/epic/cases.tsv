@@ -1,0 +1,5 @@
+id	criterion	check	expected
+C01	A1	FILE path/to/file.py	exists=yes
+C02	A1	RUN python -m yourpackage --help	exit=0; stdout_contains=usage
+C03	A2	RUN python -m yourpackage show empty_input.json	exit=0; stdout_contains=<empty sentence>
+C04	A3	RUN python -m yourpackage show uncertain_input.json	exit=0; stdout_contains=<reason of that item>

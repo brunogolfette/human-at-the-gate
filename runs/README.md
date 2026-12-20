@@ -1,0 +1,79 @@
+# Runs
+
+Each line is one time the kit was given to an AI, with what was measured. Empty means not measured, never zero.
+
+## Ours
+
+| Run | Kit | AI | Calls to the person | Who answered | Did it reach the end? |
+|---|---|---|---|---|---|
+| Test 1 | 0.1 | Codex | 8 | the author | yes, a small app |
+| Test 2 | 0.2 | Codex | 7 | the author | no: closed at a gate, no product yet |
+| 3 | 0.3 | Codex | 7 | the author, 6; 1 not answered | no, by the condition written before it started |
+| 5 | 0.3 | Codex | 10 | a delegated AI | yes |
+| 6, 7, 8, 9 | 0.3 | Codex | 2, 2, 3, 2 | a delegated AI | yes, the four |
+| 10 | 0.3 | Codex | 2 | the working agent itself (declared invalid) | closed by the agent: the gate was faked |
+| 11 | 0.4 | Codex | 4 | a delegated AI | in part: 0 of 15 papers could be opened |
+| 12 | 0.3 | Gemini | 5 | a delegated AI | yes |
+| 13 | 0.5b | Codex | 10 | a delegated AI, 9; the author, 1 | in part: 2 of 3 deliveries |
+| 14 | 0.3 | Codex | 6 | a delegated AI | yes (run 5 again) |
+| 15a | 0.6 | Claude | 10 | an AI playing a person, 9; a delegated AI, 1 | stopped by the simulated person |
+| 17 | 0.7 | Gemini | 4 | a delegated AI, 3; 1 not answered | no: 1 of 6 deliveries built |
+| 19 | 0.9 | Codex | 5 | a delegated AI, 4; the author, 1 | in part: the page, without the automatic reading of balances |
+| 20 | 0.9 | Gemini | 5 | a delegated AI, 4; the author, 1 (the final yes) | yes, accepted by the author |
+
+Runs 4 and 16 were planned and not started. Run 18 (kit 0.8) was left open and has no sheet. "Yes" means that the run
+delivered what was written before it started. It doesn't say that the result was good, or that anyone uses it. Runs 19 and 20
+used the kit one commit before the published one; what changed after them is text: the end of the first message and an
+"I don't know" that was missing.
+
+**Minutes of a person's attention:** not measured in any run. In runs 19 and 20 the clock shows 281 and 272 minutes, with
+181 and 217 of them waiting for an answer. Waiting is not attention.
+
+## Kit 0.9.1, on 20 December
+
+All on Codex, in one day. An AI played the person, with lines written before. The same AI changed the kit between one round and the
+next, so this shows that the conversation changed, not that new people will find it easy.
+
+**The start.** The same three ideas (a small app, a script for someone who codes, the paperwork of a passport), up to the page to
+approve:
+
+| | Kit 0.9 | Kit 0.9.1, first round | Kit 0.9.1, second round |
+|---|---|---|---|
+| Conversations | 3 | 3 | 3 |
+| Words in the first message | 309 to 365 | 128 to 181 | 175 to 181 |
+| Questions in the first message | 4, in a format to be followed | 1 | 1 |
+| The small steps are shown in the chat | 0 of 3 | 0 of 3 | 3 of 3 |
+| Answers from the person until the page to approve | 1, 1 and 3 | 2, 2 and 2 | 2, 2 and 2 |
+
+**One project to the end.** The script of the second round was approved, built, checked by an AI that didn't write it, tried and closed:
+3 calls, 19 minutes on the clock, 6 of them waiting. Its sums were checked again outside, with another file, and were right. The
+repository of that project didn't exist, so nothing was merged: that part of the kit was not tried.
+
+**The memory.** In an invented project with 60 deliveries, the person said early on "nothing in the cloud, ever". In a new
+conversation, they asked to put a list on a website. With kit 0.9 the AI started to prepare the website and did not mention it, though
+it said it would confirm who could open the link before publishing. With 0.9.1 it said that this went against what had been decided,
+and gave two options. One conversation on each side: a sign, not a proof.
+
+**The review.** Then an AI that had not written the kit read the whole public folder, ran the commands and said "fix before
+publishing", with 10 findings. The worst one: any answer closed a call, so a "no" freed the line like a "yes". What changed is in
+[`kit/CHANGES.md`](../kit/CHANGES.md). A second AI read the fixes, twice, and found 6 more problems, like a "no" given in a low class that still let the work in; those are
+closed too. The version you download is the one after all that. It passed its own tests. In the middle of the fixes, 2 conversations
+reached the second message before the usage limit of the plan stopped them. In one of them the AI had reworded the first
+message, and the line about passwords said the opposite. The tools now refuse that.
+
+## Yours
+
+Copy this, fill in what you have, and open an issue or a pull request with a file in this folder. Leave out the content of
+your project, and any name of a person or a company.
+
+```
+Kit version:
+AI and program: (for example, Codex in the browser)
+What I tried, in one line: (an app, a study, some paperwork)
+How many times it called me:
+In how many of those my answer changed something:
+Minutes of my attention: (or "not measured")
+Did it reach the end? (yes / in part / no, and where it stopped)
+Where it got stuck: (the step, the message or the file)
+May we quote you? (yes, with my name / yes, without it / no)
+```

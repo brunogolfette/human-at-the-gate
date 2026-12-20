@@ -1,0 +1,11 @@
+{
+  "what_it_is": "The first forecast base of the kit: what each stage used in one run of ours (Dec 8, 2026). It is a forecast for the start of a new project; after 2 equal stages measured in the project itself, their median counts instead.",
+  "unit": "percentage points of the 5-hour window of the plan; minutes stay empty because that run did not measure them by stage in a comparable way",
+  "source": "the second test run of the kit, Dec 8, 2026 (one run, one project: good to start from, not to promise)",
+  "stages": {
+    "page":   {"points": 4,  "minutes": null, "source": "second test run: the page What we will build, 96 to 92"},
+    "adjust": {"points": 4,  "minutes": null, "source": "second test run: the changes to the page, 91 to 87"},
+    "spike":  {"points": 15, "minutes": null, "source": "second test run: a spike with its review, 86 to 71"}
+  },
+  "no_base_yet": ["opening", "closing", "contract", "build", "review"]
+}

@@ -1,0 +1,93 @@
+# Human at the Gate
+
+**Your AI works alone. When a decision is yours, it stops, shows you what you need on one page, and waits.**
+
+[Versão em português](README.pt-BR.md) · [The guide](en/guide.md) · [The article](en/article.md) · [Sources](SOURCES.md)
+
+![The Gate: one decision, its options, and the one the AI recommends](images/gate.png)
+
+*The page the kit builds for you. The project in the picture is invented.*
+
+This is a folder of plain files. You copy it into a project and the coding AI you already use (Codex, Claude Code, Gemini)
+starts to work this way:
+
+- it splits the work into parts and does most of it alone;
+- someone who didn't do a part checks it;
+- what others will see, what spends money and what can't be undone wait for your yes;
+- you answer in one line, in the chat, and the clicking is the AI's job.
+
+No account, no server. The tools use Python and nothing else.
+
+## Start
+
+You need an AI program that works inside a folder (Codex, Claude Code or Gemini, for example) and Python 3.10 or newer.
+
+**The short way.** Create an empty folder, open your AI program in it and paste:
+
+```
+Get https://github.com/brunogolfette/human-at-the-gate (git clone or the zip) into a temporary folder outside this one. Copy into this folder only what is inside its kit/ folder, hidden files too. Then read AGENTS.md here and start.
+```
+
+**By hand,** if your AI cannot download:
+
+1. Create an empty folder for your project and copy everything inside [`kit/`](kit/) into it.
+2. Open your AI program in that folder and nowhere above it, so that it works only on this project.
+3. Write: **"Read AGENTS.md and start."**
+
+The AI asks one question: what do you want to have in the end? Tell it as you would tell a friend, even if it is half-formed. It
+says what it understood, splits it into small steps and, before building anything, shows you a page to approve. From then on you
+answer in the chat and follow everything on one page, `gate.html`, which opens in your browser with no internet and renews itself.
+The [guide](en/guide.md) goes step by step, with two examples: a small app and a pile of paperwork.
+
+The kit keeps everything in your folder, but whatever the AI reads goes to the company that runs that AI. Leave out what
+the work doesn't need. And keep the approval prompts of your AI program turned on: the gate guards the record of what you
+approved, and [it can't stop the AI from running a command](en/guide.md#what-the-gate-does-not-do).
+
+These steps are for a new project. In a folder that already has a project, ask your AI first what the kit would overwrite (it has its own
+`README.md`, `AGENTS.md` and `.gitignore`).
+
+## What we know so far
+
+| | |
+|---|---|
+| Runs written down, kits 0.1 to 0.7 | 15, with 82 calls to the gate (median 5 per run) |
+| This version, 0.9.1 | new. So far AIs played the person: 6 projects started, one small script taken to the end. Two AIs that didn't write it reviewed it, and we fixed what they found. No person has taken a project to the end with it yet ([the details](runs/README.md#kit-091-on-20-december)) |
+| Runs with the version before, 0.9 | 2, the same small app with two AIs. On Gemini it went from start to finish and the author accepted it. On Codex the page was delivered and one part was left out, after three failed tries: the AI stopped and asked |
+| Where the clock went in those two | 217 of 272 minutes, and 181 of 281, waiting for an answer |
+| Minutes of a person's attention | not measured |
+| People from outside who have used the kit | one, with 0.9. That person got stuck in the first conversation, and 0.9.1 was born from it |
+
+One person, his own projects, and an AI answering many of the calls in his place. There is no comparison with working
+without the kit. The finding worth reading first: an agent once approved its own work at the gate, and every check we had
+passed. [The article](en/article.md#what-15-runs-showed) tells that story and what we changed. [`runs/`](runs/README.md) has the
+table, run by run.
+
+## What is in here
+
+| Folder or file | What it has |
+|---|---|
+| [`kit/`](kit/) | the kit, version 0.9.1: the folder you copy |
+| [`en/guide.md`](en/guide.md) | how to use it, step by step |
+| [`en/article.md`](en/article.md) | what the gate is, whose ideas it stands on, what is new, what went wrong |
+| [`SOURCES.md`](SOURCES.md) | where each number comes from, and how much of each source was read |
+| [`runs/`](runs/README.md) | the measurements of our runs, and the form for yours |
+| [`SECURITY.md`](SECURITY.md) | what the kit protects, what it doesn't, and how to report a problem in private |
+
+## Help us
+
+The most useful thing you can send is a run: use the kit on something of yours and tell us where it got stuck. The form is
+in [`runs/`](runs/README.md). Good first tasks: the page in your language (one block in `kit/tools/page/words.json`; Italian and
+Spanish are open) and a role that was missing in your project. [`CONTRIBUTING.md`](CONTRIBUTING.md) has the rest.
+
+If we cited your work wrongly, open an issue. We fix that first.
+
+## Whose ideas these are
+
+Almost everything here already existed: stage-gate (Cooper), autonomy earned with evidence (GitLab, AWS), the levels of
+autonomy of Feng, McDonald and Zhang, change enablement (ITIL 4), tests before code (Beck), people's attention as the
+scarce resource (Simon) that has to be counted (Goo, Jo and Kim), and people and tools that improve together
+(Engelbart). The article says what was taken from each one and the little that is added.
+
+## License
+
+The kit and all code: [MIT](LICENSE). The texts and pictures: [CC BY 4.0](LICENSE-docs.md). Made by Bruno Golfette, with AI help.

@@ -1,0 +1,42 @@
+# The method words that never go into what the person reads. One per line; the plural counts too.
+# What the person reads is about their project, in their words, never about the method. To change the list, edit here.
+# Besides these, a bare file name (STATE.md, for example) also counts, except where the person opens something.
+# If your project is really about one of these words (an app for events, a shop with branches), list it in gate.conf:
+#   own_words = event, branch
+
+# English
+epic
+spike
+dispatch
+commit
+merge
+branch
+token
+stage
+verifier
+plan meter
+class A
+class B
+class C
+event
+
+# Português
+ramo
+épico
+sentada
+despacho
+etapa
+régua
+medidor
+classe A
+classe B
+classe C
+evento
+
+# Patterns, one "re: <expression>" per line.
+re: \bINI-\d+
+re: `[^`\n]+`
+re: \bforecast:\s*about
+re: \bprevis[ãa]o:\s*cerca de
+re: \bpoints? of the (?:plan|window)
+re: \bpontos? d[ao] (?:plano|janela)

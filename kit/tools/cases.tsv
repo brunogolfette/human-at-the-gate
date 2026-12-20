@@ -1,0 +1,25 @@
+id	criterion	check	expected
+K01	1 in English	FILE AGENTS.md	exists=yes; contains=kit 0.9; contains=Talk to the person in the person's language.
+K02	1 in English	FILE roles/coordination.md	exists=yes
+K03	1 in English	FILE papeis/coordenacao.md	exists=no
+K04	1 in English	FILE tools/events.py	exists=yes; contains="coordination"
+K05	1 in English	RUN python tools/run_tests.py TestKit	exit=0; stdout_contains=passed
+K06	2 the page	RUN python tools/run_tests.py TestPage	exit=0; stdout_contains=passed
+K07	2 the path, newest on top	RUN python tools/run_tests.py TestPath	exit=0; stdout_contains=passed
+K08	2 a link is a path, http(s) or file	RUN python tools/run_tests.py TestLinks	exit=0; stdout_contains=passed
+K09	2 the first day	RUN python tools/run_tests.py TestFirstDay	exit=0; stdout_contains=passed
+K10	2 Your AI	RUN python tools/run_tests.py TestYourAI	exit=0; stdout_contains=passed
+K11	2 How it works	RUN python tools/run_tests.py TestHowItWorks	exit=0; stdout_contains=passed
+K12	2 nobody writes in the HTML	FILE tools/page/page.html	exists=yes; contains=/*DATA-START*/{}/*DATA-END*/; contains=current.path.slice().reverse()
+K13	3 the words in one file	RUN python tools/run_tests.py TestWords	exit=0; stdout_contains=passed
+K14	3 English	JSON tools/page/words.json en.tab_path	value=Path
+K15	3 Brazilian Portuguese	JSON tools/page/words.json pt-BR.tab_path	value=Percurso
+K16	3 the project chooses	FILE templates/gate.conf	contains=lang = en; contains=pt-BR
+K17	4 the awakening	RUN python tools/run_tests.py TestAwakening	exit=0; stdout_contains=passed
+K18	4 the state, in the words of the owner	FILE tools/page/words.json	contains=The minimum you need to know now to decide the next step, without rereading everything
+K19	4 a starting point	FILE templates/SECOND_MESSAGE.md	contains=It is only a starting point
+K20	5 the fixed question	FILE roles/coordination.md	contains=is the person using well the screens I give them?; contains=Changing the screen approves nothing in the project
+K21	5 the credit	FILE roles/coordination.md	contains=Augmenting Human Intellect: A Conceptual Framework; contains=October 1962; contains=to verify
+K22	7 what changed	FILE CHANGES.md	exists=yes; contains=From kit 0.8 to 0.9
+K23	the tests of 0.8, adapted, and the new ones	RUN python tools/run_tests.py	exit=0; stdout_contains=passed
+K24	the page of a new project	RUN python tools/tests/first_page.py	exit=0; stdout_contains=page written

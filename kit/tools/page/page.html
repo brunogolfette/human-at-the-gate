@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="hatg-gate" content="kit">
+<title>{{TITLE}}</title>
+<style>
+/* The Gate standard: one page per person, the projects on top, the path as the first screen, the Gate as a tab.
+   Everything on the page comes from the DATA object at the end of this file, which tools/gate.py writes from the state
+   of the project. No internet, no library. Nobody writes in this HTML: change the template, or ask the AI to. */
+:root{--bg:#0f1115;--card:#171a21;--card2:#1c2029;--line:#2b3140;--text:#e9ebf1;--soft:#a9b1c0;--lime:#c9e64d;--on-lime:#1b2008;--amber:#f0aa4b;--violet:#a5adff;--radius:14px}
+@media (prefers-color-scheme:light){:root{--bg:#f3f4f7;--card:#fff;--card2:#f7f8fa;--line:#d9dde4;--text:#1c2028;--soft:#4b5361;--lime:#4d6300;--on-lime:#fff;--amber:#8a5000;--violet:#3d48b8}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-wrap:break-word}
+button,textarea,input{font:inherit;color:inherit}
+a{color:var(--violet)}
+p{margin:0}
+.wrap{max-width:1140px;margin:0 auto;padding:24px 20px 64px}
+.label{font-size:13px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+.card{background:var(--card);border-radius:var(--radius);padding:20px 22px;min-width:0}
+.btn{border:1px solid var(--line);background:var(--card2);border-radius:10px;padding:9px 16px;font-weight:650;cursor:pointer}
+.btn.on,.btn.go{background:var(--lime);border-color:var(--lime);color:var(--on-lime)}
+:focus-visible{outline:2px solid var(--violet);outline-offset:2px}
+.soft{color:var(--soft)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* 1. on top: the name of the project, and one tab per project */
+.top{display:flex;gap:14px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}
+.top small{display:block;color:var(--soft);font-size:14px}
+h1{margin:2px 0 0;font-size:31px;line-height:1.18}
+.projects{display:flex;gap:8px;flex-wrap:wrap}
+
+/* 2. what I understood: always here, as a guide */
+.understood{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:18px 0 16px}
+.understood .label{color:var(--lime)}
+.understood .said{margin-top:3px;max-width:64ch}
+.understood .acts{display:flex;gap:8px;flex-wrap:wrap}
+.copied{font-size:15px;color:var(--lime);flex-basis:100%}
+.copied:empty{display:none}
+.fix{flex-basis:100%;display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
+textarea{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-height:62px;resize:vertical}
+::placeholder{color:var(--soft);opacity:1}
+.fix textarea{flex:1;min-width:220px;width:auto}
+
+/* 3. the tabs */
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 16px;border-bottom:1px solid var(--line)}
+.tab{border:0;background:none;padding:10px 14px;font-weight:650;color:var(--soft);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-1px}
+.tab[aria-selected="true"]{color:var(--text);border-bottom-color:var(--lime)}
+.badge{display:inline-block;min-width:1.55em;text-align:center;background:var(--amber);color:var(--bg);border-radius:99px;font-size:13px;padding:0 6px;margin-left:7px}
+
+/* 3a. the path */
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:18px;align-items:start}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.chip{border:1px solid var(--line);background:none;border-radius:99px;padding:6px 14px;font-size:15px;font-weight:600;cursor:pointer}
+.chip.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.order{font-size:15px;color:var(--soft);margin:0 0 14px}
+.path{list-style:none;margin:0;padding:0;position:relative}
+.path::before{content:"";position:absolute;left:111px;top:14px;bottom:14px;width:2px;background:var(--line)}
+.path.none::before{display:none}
+.path>li{display:grid;grid-template-columns:96px 16px minmax(0,1fr);gap:8px;align-items:start;margin-bottom:12px}
+.path.none>li{grid-template-columns:minmax(0,1fr);margin:0}
+.path .start{margin-top:6px;font-weight:650}
+.path .date{font-size:14px;font-weight:700;color:var(--soft);text-align:right;padding-top:13px}
+.path .dot{width:13px;height:13px;border-radius:50%;background:var(--soft);margin-top:17px;justify-self:center;z-index:1}
+.path .box{border:1px solid var(--line);border-radius:12px;padding:12px 15px;min-width:0}
+.path .box .label{font-size:12.5px;color:var(--soft)}
+.path .called{color:var(--amber);font-size:13.5px;font-weight:600;margin-left:6px;text-transform:none;letter-spacing:0;white-space:nowrap}
+.path .what{margin-top:3px;font-weight:650}
+.path .more,.path .links{margin-top:4px;font-size:15.5px;color:var(--soft)}
+.path details{margin-top:6px;font-size:15.5px}
+summary{cursor:pointer;color:var(--soft)}
+.path details ul{margin:6px 0 0;padding-left:20px}
+.path .btn{margin-top:11px}
+.t-decision .dot,.t-done .dot{background:var(--lime)} .t-decision .date,.t-decision .box .label,.t-done .date,.t-done .box .label{color:var(--lime)}
+.t-now .dot{background:var(--text)} .t-now .date,.t-now .box .label{color:var(--text)}
+.t-waiting .dot{background:var(--amber)} .t-waiting .date,.t-waiting .box .label{color:var(--amber)} .t-waiting .box{border-color:var(--amber)}
+.t-next .dot{background:var(--card);border:2px solid var(--violet)} .t-next .date,.t-next .box .label{color:var(--violet)} .t-next .box{border-style:dashed}
+.side .card{margin-bottom:16px}
+.side .label{color:var(--lime)} .side .att .label{color:var(--amber)}
+.side p{margin-top:6px}
+.side .small{font-size:15px;color:var(--soft)}
+.plan{list-style:none;margin:10px 0 0;padding:0}
+.plan li{border-top:1px solid var(--line);padding:10px 0}
+.plan .k{font-size:14px;font-weight:700;color:var(--violet)}
+.plan .v{font-weight:650}
+.plan .ok .k{color:var(--lime)} .plan .ok .v{font-weight:400;color:var(--soft)}
+
+/* 3b. the Gate: one card per thing that waits; the question and the place to answer, in sight, together */
+.item{border:1px solid var(--amber);border-radius:var(--radius);padding:20px 22px;margin-bottom:18px;background:var(--card)}
+.item h2{margin:0;font-size:21px;line-height:1.3;display:flex;gap:12px;align-items:flex-start}
+.item .n{flex:none;min-width:32px;height:32px;padding:0 7px;border-radius:8px;background:var(--lime);color:var(--on-lime);display:grid;place-items:center;font-size:16px}
+.meta{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:9px 0 14px;font-size:15.5px;color:var(--soft)}
+.tag{display:inline-block;border:1px solid var(--violet);color:var(--violet);border-radius:6px;padding:1px 9px;font-size:13.5px;font-weight:700}
+.oneline{border-left:4px solid var(--amber);background:var(--card2);border-radius:0 10px 10px 0;padding:12px 15px;margin:0 0 16px}
+.oneline .label{color:var(--amber);font-size:12.5px}
+.oneline p{margin-top:3px}
+.part{margin:0 0 16px}
+.part h3{margin:0 0 5px;font-size:15.5px;color:var(--soft)}
+.part ul{margin:0;padding-left:20px}
+.part li{margin:5px 0}
+.part .open{margin-top:6px}
+.shown{border:1px solid var(--line);border-radius:10px;background:var(--card2);padding:12px 16px;margin-top:8px;max-height:420px;overflow:auto}
+.shown h3,.shown h4,.shown h5,.shown h6{margin:14px 0 4px;font-size:16.5px;color:var(--text)}
+.shown>:first-child{margin-top:0}
+.shown p,.shown ul,.shown ol,.shown .scroll,.shown pre{margin:7px 0}
+.shown pre{overflow-x:auto;font-size:14.5px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;font-size:15px}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:var(--card2)}
+.opts{border:0;margin:0 0 16px;padding:0;min-width:0}
+.opts legend{font-weight:700;padding:0;margin-bottom:7px}
+.opt{display:flex;gap:11px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:11px 14px;margin-bottom:8px;cursor:pointer}
+.opt:has(input:checked){border-color:var(--lime);background:var(--card2)}
+.opt input{margin:6px 0 0;accent-color:var(--lime);flex:none;width:16px;height:16px}
+.opt .why{display:block;color:var(--soft);font-size:15.5px}
+.rec{display:inline-block;background:var(--lime);color:var(--on-lime);border-radius:6px;padding:0 8px;font-size:13px;font-weight:700}
+.qa label{display:block;font-weight:650;margin:12px 0 5px}
+.facts{margin:0 0 14px;padding:0}
+.facts div{margin:8px 0}
+.facts dt{display:inline;font-weight:700;margin-right:7px}
+.facts dd{display:inline;margin:0}
+.note-l{display:block;color:var(--soft);font-size:15.5px;margin:12px 0 5px}
+.send{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.send output{font-size:15px;color:var(--lime);min-width:0}
+.deeper{color:var(--soft);font-size:15.5px;margin-top:14px}
+.stop{border-color:var(--violet)}
+.stop .n{background:var(--violet);color:var(--bg)}
+.stop .msg{border:1px solid var(--line);background:var(--card2);border-radius:10px;padding:11px 14px;margin:7px 0 10px}
+
+/* 3c. your AI, reports and how it works */
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.cols .card,.stack .card{margin:0}
+.stack{display:grid;gap:16px}
+.stack .card{min-width:0}
+.card h2{margin:0 0 8px;font-size:19px;line-height:1.3}
+.card p+p{margin-top:10px}
+.who{list-style:none;margin:10px 0 0;padding:0}
+.who li{border-top:1px solid var(--line);padding:9px 0}
+.who li:last-child{padding-bottom:0}
+.cls{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;border-top:1px solid var(--line);padding:11px 0}
+.cls:last-child{padding-bottom:0}
+.cls .letter{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;font-weight:700;background:var(--lime);color:var(--on-lime)}
+.cls.b .letter{background:var(--amber);color:var(--bg)} .cls.c .letter{background:var(--violet);color:var(--bg)}
+.quotes{margin:8px 0 10px;padding-left:20px}
+.quotes li{margin:4px 0}
+.task p+p{margin-top:2px}
+.task .bar{display:inline-flex;gap:3px;margin-right:8px}
+.task .bar i{width:16px;height:7px;border-radius:2px;background:var(--line)} .task .bar i.f{background:var(--lime)}
+.list{margin:0;padding-left:20px}
+.list li{margin:7px 0}
+.list .soft{display:block;font-size:15.5px}
+.warn{border-left:4px solid var(--amber);background:var(--card2);border-radius:0 10px 10px 0;padding:11px 15px}
+.method table{font-size:14px;margin-bottom:4px}
+.method h3{font-size:16px;margin:18px 0 6px}
+.method td{min-width:70px;max-width:420px}
+.lead{font-size:19px;font-weight:650}
+.how p{max-width:66ch}
+
+.news{position:sticky;top:0;z-index:5;margin:0 0 14px;padding:10px 14px;border:1px solid var(--lime);border-radius:10px;background:var(--card);display:flex;gap:12px;align-items:center;justify-content:space-between}
+.news[hidden]{display:none}
+
+@media (max-width:900px){.grid,.cols{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:600px){
+ .wrap{padding:18px 14px 48px}
+ h1{font-size:26px}
+ .card,.item{padding:16px}
+ .tabs{gap:0} .tab{padding:9px 10px}
+ .path::before{left:7px}
+ .path>li{grid-template-columns:16px minmax(0,1fr);gap:2px 10px}
+ .path .date{grid-column:2;grid-row:1;text-align:left;padding-top:0}
+ .path .date:empty{display:none}
+ .path .dot{grid-column:1;grid-row:1;margin-top:5px}
+ .path .box{grid-column:2}
+ .path .called{margin-left:4px}
+ .fix textarea{min-width:0;flex-basis:100%}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<p class="news" id="news" role="status" hidden></p>
+<noscript><p class="card">{{NOSCRIPT}}</p></noscript>
+<header class="top">
+  <div><small id="label"></small><h1 id="title"></h1></div>
+  <nav class="projects" id="projects"></nav>
+</header>
+<section class="card understood" aria-labelledby="u-l">
+  <div><div class="label" id="u-l"></div><p class="said" id="understood"></p></div>
+  <div class="acts" id="u-acts"><button class="btn go" id="ok"></button><button class="btn" id="fixbtn" aria-expanded="false" aria-controls="fix"></button></div>
+  <div class="fix" id="fix" hidden><textarea id="fixtext"></textarea><button class="btn go" id="fixcopy"></button></div>
+  <p class="copied" id="u-copied" role="status"></p>
+</section>
+<div class="tabs" role="tablist" id="tabs"></div>
+<section class="panel" id="p-path" role="tabpanel" aria-labelledby="t-path"></section>
+<section class="panel" id="p-gate" role="tabpanel" aria-labelledby="t-gate" hidden></section>
+<section class="panel" id="p-ai" role="tabpanel" aria-labelledby="t-ai" hidden></section>
+<section class="panel" id="p-reports" role="tabpanel" aria-labelledby="t-reports" hidden></section>
+<section class="panel" id="p-how" role="tabpanel" aria-labelledby="t-how" hidden></section>
+</div>
+<script>
+const DATA = /*DATA-START*/{}/*DATA-END*/;
+const W = DATA.words, PROJECTS = DATA.projects;
+const $ = id => document.getElementById(id);
+const say = (key, values) => W[key].replace(/\{(\w+)\}/g, (all, k) => values && k in values ? values[k] : all);
+const whole = k => typeof k === "string" ? k.replace(/(^|[^\p{L}])([eE])-(?=\p{L})/gu, "$1$2\u2011") : k;   // "e-mail" stays in one line
+const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(k => k != null && k !== "").map(whole)); return e; };
+const link = k => { const a = el("a", "", k.text); a.href = k.href; return a; };
+const row = kids => kids.flatMap((k, i) => i ? [" · ", k] : [k]);
+const card = (title, ...kids) => el("section", "card", title ? el("h2", "", title) : "", ...kids);
+let current = PROJECTS[0], filter = "all", tab = "path", older = false;
+const RECENT = 30;   // a long project opens with its newest dots; the others are one click away
+
+/* What the person is writing stays, even if the page is rebuilt or they change tabs. Only in this browser. */
+const MEMORY = {}, KEY = "hatg:" + location.pathname + ":";
+function recall(id) { if (id in MEMORY) return MEMORY[id]; try { return localStorage.getItem(KEY + id) || ""; } catch (e) { return ""; } }
+function keep(id, value) { MEMORY[id] = value; try { value ? localStorage.setItem(KEY + id, value) : localStorage.removeItem(KEY + id); } catch (e) {} }
+function field(id, label, placeholder) {
+  const t = el("textarea"); t.id = id; t.value = recall(id); t.oninput = () => keep(id, t.value);
+  if (placeholder) t.placeholder = placeholder;
+  const l = el("label", "", label); l.htmlFor = id;
+  return [l, t];
+}
+
+/* The buttons only copy: the answer is the person's word in the chat. */
+async function copy(text, out, done) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; }
+  catch (e) {
+    const t = el("textarea"); t.value = text; t.style.position = "fixed"; t.style.opacity = "0"; document.body.append(t); t.select();
+    try { ok = document.execCommand("copy"); } catch (e2) {} t.remove();
+  }
+  out.textContent = !ok ? say("copy_yourself", {text}) : done || say(PROJECTS.length > 1 ? "copied_project" : "copied", {text, project: current.title});
+}
+
+const TABS = ["path", "gate", "ai", "reports", "how"];
+function showTab(id, move) {
+  tab = id;
+  TABS.forEach(t => { $("p-" + t).hidden = t !== id; const b = $("t-" + t); b.setAttribute("aria-selected", t === id); b.tabIndex = t === id ? 0 : -1; });
+  if (move) { try { history.replaceState(null, "", "#" + id); } catch (e) {} }
+}
+function drawTabs() {
+  const box = $("tabs"); box.textContent = ""; box.setAttribute("aria-label", W.tabs_aria);
+  TABS.forEach((id, i) => {
+    const b = el("button", "tab", W["tab_" + id]); b.id = "t-" + id; b.setAttribute("role", "tab"); b.setAttribute("aria-controls", "p-" + id);
+    b.onclick = () => showTab(id, true);
+    b.onkeydown = e => { const step = {ArrowRight: 1, ArrowLeft: -1}[e.key]; if (step) { const next = TABS[(i + step + TABS.length) % TABS.length]; showTab(next, true); $("t-" + next).focus(); } };
+    const n = current.gate.length + current.stops.length;
+    if (id === "gate" && n) b.append(el("span", "badge", String(n)));
+    box.append(b);
+  });
+}
+function openGate(n) { showTab("gate", true); const it = $("item-" + n); if (it) it.scrollIntoView({block: "start"}); }
+
+/* The path: the data comes in the order of time; the page shows the newest on top. */
+function drawPath() {
+  const chips = el("div", "chips"), lens = el("p", "order", ""); lens.hidden = true;
+  ["all", "decision", "next", "called"].forEach(id => {
+    const c = el("button", "chip" + (filter === id ? " on" : ""), W["filter_" + id]); c.setAttribute("aria-pressed", filter === id);
+    c.onclick = () => { filter = id; drawPath(); }; chips.append(c);
+  });
+  const more = el("button", "chip", W.lens_button); more.onclick = () => { lens.textContent = W.lens_help; lens.hidden = false; }; chips.append(more);
+  const steps = current.path.slice().reverse().filter(s => filter === "all" || (filter === "called" ? s.called : s.type === filter));
+  const ol = el("ol", "path"), hidden = older ? 0 : Math.max(0, steps.length - RECENT);
+  steps.slice(0, steps.length - hidden).forEach(s => {
+    const label = el("div", "label", s.label); if (s.called) label.append(el("span", "called", "· " + W.called_you));
+    const box = el("div", "box", label, el("p", "what", s.text));
+    if (s.more) box.append(el("p", "more", s.more));
+    if (s.ready && s.ready.length) box.append(el("details", "", el("summary", "", say(s.ready.length === 1 ? "ready_one" : "ready_many", {n: s.ready.length})), el("ul", "", ...s.ready.map(r => el("li", "", r)))));
+    if (s.links && s.links.length) box.append(el("p", "links", ...row(s.links.map(link))));
+    if (s.gate) { const go = el("button", "btn go", W.open_gate); go.onclick = () => openGate(s.gate); box.append(go); }
+    ol.append(el("li", "t-" + s.type, el("span", "date", s.date), el("span", "dot"), box));
+  });
+  const some = current.path.length > 0;
+  if (!steps.length) { ol.className = "path none"; ol.append(el("li", "", el("p", "soft", some ? W.nothing_here : W.path_empty), current.first_day ? el("p", "start", W.first_start) : "")); }
+  const left = el("div", "card", some ? chips : "", lens, some ? el("p", "order", W.order) : "", ol);
+  if (hidden) { const b = el("button", "btn", say("path_older", {n: hidden})); b.onclick = () => { older = true; drawPath(); }; left.append(b); }
+  const plan = el("ul", "plan", ...current.plan.items.map(i => el("li", i.done ? "ok" : "", el("div", "k", [i.kind, i.done ? W.plan_done : i.doing ? W.plan_doing : "", i.done ? "" : i.when].filter(Boolean).join(" · ")), el("div", "v", i.text))));
+  const side = el("aside", "side",
+    el("div", "card", el("div", "label", W.plan_h), el("p", "small", current.plan.items.length ? current.plan.summary : W.plan_empty), current.plan.items.length ? plan : "", current.plan.foot ? el("p", "small", current.plan.foot) : ""),
+    el("div", "card att", el("div", "label", W.attention_h), current.attention ? el("p", "", current.attention) : "", el("p", "small", current.attention ? W.attention_note : W.attention_empty)));
+  const p = $("p-path"); p.textContent = ""; p.append(el("div", "grid", left, side));
+}
+
+/* The Gate: what the question needs is in sight; each question has its own field. */
+function drawStop(s) {
+  const out = el("output"), b = el("button", "btn go", W.stop_copy); out.setAttribute("role", "status");
+  b.onclick = () => copy(s.note, out, say("stop_copied", {who: s.who}));
+  const art = el("article", "item stop", el("h2", "", el("span", "n", "!"), el("span", "", W.stop_h)),
+    el("dl", "facts", el("div", "", el("dt", "", W.stop_what + ":"), el("dd", "", s.what)), el("div", "", el("dt", "", W.stop_who + ":"), el("dd", "", s.who)),
+      el("div", "", el("dt", "", W.stop_do + ":"), el("dd", "", say("stop_do_text", {who: s.who})))),
+    el("p", "msg", s.note), el("div", "send", b, out), el("p", "deeper", el("strong", "", W.stop_back + ": "), W.stop_back_text));
+  art.id = "item-" + s.n; return art;
+}
+function drawTalk(it) {   /* the first conversation happens in the chat: no form here */
+  const art = el("article", "item", el("h2", "", el("span", "", it.title)), el("p", "", it.line)); art.id = "item-" + it.n; return art;
+}
+function drawItem(it) {
+  if (it.opening) return drawTalk(it);
+  const key = current.id + "-" + it.n, alone = current.gate.length === 1;   // one thing to answer needs no number, here and in the chat
+  const art = el("article", "item", el("h2", "", alone ? "" : el("span", "n", String(it.n)), el("span", "", it.title)),
+    el("div", "meta", el("span", "tag", it.effort), it.due ? el("span", "", say("by_when", {due: it.due})) : ""),
+    el("div", "oneline", el("div", "label", W.one_line), el("p", "", it.line)));
+  art.id = "item-" + it.n;
+  if (it.context && it.context.length) art.append(el("div", "part", el("ul", "", ...it.context.map(c => el("li", "", c)))));
+  if (it.checked) art.append(el("div", "part", el("h3", "", W.checked_h), el("ul", "", ...it.checked.map(c => el("li", "", c))), it.checked_link ? el("p", "open", link({text: W.open_check, href: it.checked_link})) : ""));
+  if (it.how_to_use) art.append(el("div", "part", el("h3", "", W.how_to_use_h), el("p", "", it.how_to_use.text), it.how_to_use.links.length ? el("p", "open", ...row(it.how_to_use.links.map(link))) : ""));
+  if (it.shown) art.append(el("div", "part", el("h3", "", W.shown_h), ...it.shown.flatMap(f => {
+    const box = el("div", "shown"); box.tabIndex = 0;
+    if (f.html == null) box.textContent = W.shown_unreadable; else box.innerHTML = f.html;   // built and escaped by tools/reading.py
+    return [el("p", "open", link({text: say("open_it", {title: f.title}), href: f.href})), box, f.cut ? el("p", "soft", W.shown_cut) : ""].filter(Boolean);
+  })));
+  if (it.options && it.options.length) {
+    art.append(el("fieldset", "opts", el("legend", "", W.options_h), ...it.options.map(o => {
+      const r = el("input"); r.type = "radio"; r.name = key; r.value = o.id; r.checked = recall(key + "-pick") === o.id; r.onchange = () => keep(key + "-pick", o.id);
+      return el("label", "opt", r, el("span", "", el("strong", "", o.id + " · " + o.text), ...(o.rec ? ["  ", el("span", "rec", W.recommended)] : []), o.why ? el("span", "why", o.why) : ""));
+    })));
+  }
+  const fields = [];
+  if (it.questions && it.questions.length) {
+    const many = it.questions.length > 1, qa = el("div", "qa part");
+    it.questions.forEach((q, i) => { const [l, t] = field(key + "-q" + (i + 1), (many ? "(" + (i + 1) + ") " : "") + q); fields.push(t); qa.append(l, t); });
+    art.append(qa);
+  }
+  if (it.facts && it.facts.length) art.append(el("dl", "facts", ...it.facts.map(([k, v]) => el("div", "", el("dt", "", k + (k.endsWith("?") ? "" : ":")), el("dd", "", v)))));
+  const [nl, note] = field(key + "-note", W.note_label, W.note_ph); nl.className = "note-l"; art.append(nl, note);
+  const out = el("output"), b = el("button", "btn go", W.copy_answer); out.setAttribute("role", "status");
+  b.onclick = () => {
+    const parts = [], picked = art.querySelector("input:checked");
+    if (it.options && it.options.length) { if (!picked) { out.textContent = W.pick_first; return; } parts.push(picked.value); }
+    if (fields.some(f => !f.value.trim())) { out.textContent = W.answer_missing; return; }
+    fields.forEach((f, i) => parts.push((fields.length > 1 ? "(" + (i + 1) + ") " : "") + f.value.trim()));
+    const n = note.value.trim() ? say("note_in_answer", {text: note.value.trim()}) : "";
+    copy((alone ? "" : it.n + ": ") + parts.join(" ") + n, out);
+  };
+  art.append(el("div", "send", b, out), el("p", "deeper", W.deeper));
+  return art;
+}
+function drawGate() {
+  const p = el("div", "stack"); $("p-gate").textContent = ""; $("p-gate").append(p);
+  p.append(...current.stops.map(drawStop), ...current.gate.map(drawItem));
+  if (!current.gate.length && !current.stops.length) p.append(el("div", "card", el("p", "", current.first_day ? W.gate_first : W.gate_empty), current.again ? el("p", "", say("gate_again", {text: current.again})) : ""));
+  if (current.rules.length) p.append(card(W.rules_h, el("p", "soft", W.rules_p), el("ul", "list", ...current.rules.map(r => el("li", "", r)))));
+  const done = current.reports.decisions.slice(0, 5);
+  if (done.length) p.append(card(W.gate_done_h, el("p", "soft", W.gate_done_p), el("ul", "list", ...done.map(d => el("li", "", el("strong", "", d.date + " · "), d.text, ": " + d.answer)))));
+}
+
+function drawAI() {
+  const pair = key => W[key].split("|");
+  const cls = (letter, key) => { const [a, b] = pair(key); return el("div", "cls " + letter.toLowerCase(), el("span", "letter", letter), el("div", "", el("strong", "", a), el("p", "", b))); };
+  const tasks = current.ai.tasks.map(t => { const bar = el("span", "bar"); for (let i = 1; i <= 4; i++) bar.append(el("i", i <= t.step ? "f" : "")); bar.setAttribute("aria-hidden", "true");
+    return el("li", "task", el("strong", "", t.name), el("p", "soft", bar, t.step_name), t.missing ? el("p", "soft", say("ai_tasks_missing", {text: t.missing})) : "", t.you ? el("p", "soft", say("ai_tasks_you", {text: t.you})) : ""); });
+  const p = $("p-ai"); p.textContent = "";
+  p.append(el("div", "cols",
+    el("div", "stack",
+      card(W.ai_who_h, el("p", "", W.ai_who_p), el("ul", "who", ...current.ai.roles.map(r => el("li", "", el("strong", "", r.name + ": "), r.text)))),
+      card(W.ai_cost_h, el("p", "", current.ai.cost)),
+      tasks.length ? card(W.ai_tasks_h, el("p", "", W.ai_tasks_p), el("ul", "who", ...tasks)) : ""),
+    el("div", "stack",
+      card(W.ai_class_h, cls("A", "class_a"), cls("B", "class_b"), cls("C", "class_c")),
+      card(W.ai_gate_h, el("p", "", W.ai_gate_p)),
+      card(W.ai_screens_h, el("p", "", W.ai_screens_p), el("ul", "quotes", ...pair("ai_screens_ex").map(x => el("li", "", x))), el("p", "", W.ai_screens_end)))));
+}
+
+function drawReports() {
+  const r = current.reports, p = $("p-reports"); p.textContent = "";
+  const method = el("details", "card method", el("summary", "", W.rep_method_h), el("p", "soft", W.rep_method_p), r.warning ? el("p", "warn", r.warning) : "");
+  if (r.files.length) method.append(el("h3", "", W.m_files), el("ul", "list", ...r.files.map(f => el("li", "", link(f)))));
+  r.method.forEach(t => { const box = el("div", "scroll", el("table", "", el("thead", "", el("tr", "", ...t.head.map(h => el("th", "", h)))), el("tbody", "", ...t.rows.map(x => el("tr", "", ...x.map(c => el("td", "", c))))))); box.tabIndex = 0; method.append(el("h3", "", t.title), box); });
+  p.append(el("div", "stack",
+    card(W.rep_ready_h, r.ready.length ? el("ul", "list", ...r.ready.map(x => el("li", "", link(x)))) : el("p", "soft", W.rep_ready_empty)),
+    card(W.rep_dec_h, r.decisions.length ? el("ul", "list", ...r.decisions.map(d => el("li", "", el("strong", "", d.date + " · "), d.href ? link({text: d.text, href: d.href}) : d.text, ": " + d.answer, d.by ? el("span", "soft", d.by) : ""))) : el("p", "soft", W.rep_dec_empty)),
+    card(W.rep_cost_h, el("p", "", r.cost)),
+    method));
+}
+
+function drawHow() {
+  const p = $("p-how"); p.textContent = "";
+  p.append(el("div", "stack how",
+    card("", el("p", "lead", W.how_first), el("p", "", W.how_deeper)),
+    ...["state", "org", "gate", "answer"].map(k => card(W["how_" + k + "_h"], el("p", "", W["how_" + k + "_p"])))));
+}
+
+function drawAll() {
+  const c = current;
+  c.path = c.path || []; c.gate = c.gate || []; c.stops = c.stops || []; c.rules = c.rules || []; c.plan = {summary: "", items: [], foot: "", ...c.plan};
+  c.ai = {roles: [], tasks: [], cost: "", ...c.ai}; c.reports = {ready: [], decisions: [], files: [], method: [], cost: "", warning: "", ...c.reports};
+  $("label").textContent = DATA.label || ""; document.title = say("page_title", {project: c.title}); $("title").textContent = c.title;
+  $("u-l").textContent = W.understood_h; $("understood").textContent = c.understood || W.understood_empty; $("understood").classList.toggle("soft", !c.understood); $("u-acts").hidden = !c.understood;
+  $("ok").textContent = W.understood_ok; $("fixbtn").textContent = W.understood_fix; $("fixcopy").textContent = W.understood_fix_copy;
+  $("fixtext").placeholder = W.understood_fix_ph; $("fixtext").setAttribute("aria-label", W.understood_fix_aria); $("fixtext").value = recall(c.id + "-fix");
+  $("u-copied").textContent = ""; $("fix").hidden = true; $("fixbtn").setAttribute("aria-expanded", "false");
+  const nav = $("projects"); nav.textContent = ""; nav.setAttribute("aria-label", W.projects_aria);
+  PROJECTS.forEach(p => { const b = el("button", "btn" + (p === c ? " on" : ""), p.button); b.setAttribute("aria-pressed", p === c); b.onclick = () => { current = p; filter = "all"; drawAll(); showTab("path", true); }; nav.append(b); });
+  drawTabs(); drawPath(); drawGate(); drawAI(); drawReports(); drawHow(); showTab(tab);
+}
+$("ok").onclick = () => copy(W.understood_ok_msg, $("u-copied"));
+$("fixbtn").onclick = () => { const f = $("fix"); f.hidden = !f.hidden; $("fixbtn").setAttribute("aria-expanded", !f.hidden); if (!f.hidden) $("fixtext").focus(); };
+$("fixtext").oninput = () => keep(current.id + "-fix", $("fixtext").value);
+$("fixcopy").onclick = () => { const t = $("fixtext").value.trim(); if (!t) { $("u-copied").textContent = W.understood_fix_first; return; } copy(say("understood_fix_msg", {text: t}), $("u-copied")); $("fixtext").value = ""; keep(current.id + "-fix", ""); $("fix").hidden = true; $("fixbtn").setAttribute("aria-expanded", "false"); };
+const fromAddress = () => { const id = location.hash.slice(1); return TABS.includes(id) ? id : null; };
+tab = fromAddress() || "path";
+drawAll();
+
+/* The page renews itself: the kit leaves a mark in gate_files/stamp.js each time it rebuilds the page. With something being written
+   here, it only says there is news; what was written stays in this browser either way. Opened without that file, nothing happens. */
+function listen() {
+  const s = el("script"); s.setAttribute("src", "gate_files/stamp.js?" + Date.now());
+  s.onload = () => {
+    s.remove();
+    if (!window.GATE_STAMP || window.GATE_STAMP === DATA.stamp) return;
+    const at = document.activeElement;
+    if (!(at && at.tagName === "TEXTAREA" && at.value.trim())) { location.reload(); return; }
+    if (!$("news").hidden) return;
+    const b = el("button", "btn go", W.news_button); b.onclick = () => location.reload();
+    $("news").append(el("span", "", W.news), b); $("news").hidden = false;
+  };
+  s.addEventListener("error", () => s.remove());
+  document.head.append(s);
+}
+if (DATA.stamp) { setInterval(() => { if (!document.hidden) listen(); }, 4000); addEventListener("visibilitychange", () => { if (!document.hidden) listen(); }); }
+addEventListener("hashchange", () => { const id = fromAddress(); if (id && id !== tab) showTab(id); });
+</script>
+</body>
+</html>

@@ -1,0 +1,147 @@
+# From kit 0.9 to 0.9.1: the conversation, and the memory
+
+The first person outside our own runs tried kit 0.9 and got stuck in the first conversation: the AI answered with a block of text and
+numbered questions to be answered in a fixed format, the page kept showing the form already answered, and it all read like a log.
+Another question arrived next: in a long project, does the memory not explode? Then two AIs that had not written the kit reviewed it,
+one after the other, and found that some of what the kit promised was not true.
+
+## What changed, and why
+
+1. **The first message asks one question:** what do you want to have in the end, and who is it for? It fits on one screen, and the
+   question comes in the first lines. The explanations of the method left it.
+2. **The second message is a conversation:** what the AI understood, the small steps, one or two questions with its own guess, and
+   the link to the page. "Go ahead" is enough to answer.
+3. **`AGENTS.md` says how to talk with the person** ("How you talk with the person"): start from them, one thing at a time, a short
+   answer is a good answer, easy to see, silent machinery, small steps, always a next step, speak like them.
+4. **The messages of `call.py` are easy to read:** bold on what is needed, lists, a link. Nobody is asked any more for a format, for
+   the numbers of their plan or for the minutes it took. Whoever measures their own runs writes `measure = yes` in `gate.conf`.
+5. **The page renews itself** while it is open, and the Gate shows what was already decided. What you were writing stays. The first
+   conversation has no form on the page.
+6. **The memory has a fixed size.** `python tools/events.py resume` lists what a session reads to go on, with the size of each file;
+   the history is searched, not read. In a simulated project with 60 deliveries, what there is to read was the same as with 10.
+7. **What the person says for the whole project is a rule** (`--rule`). Without this, the simulation buried "nothing goes to the cloud"
+   under dozens of approvals. Every session and every piece now sees the rules, the page shows them, and only the person changes
+   one (`--replaces`). `python tools/events.py decisions --find "<words>"` finds any decision, however old.
+8. **If the program cuts or summarizes the conversation,** `AGENTS.md` says what to do: run `resume`; the files win.
+9. **A long path opens with its 30 newest dots;** the others are one click away.
+
+## What the two reviews found, and what changed
+
+10. **A "no" used to free the line like a "yes".** Any answer closed the call, and nothing checked what it said. Now each answer says
+    which one it was (`--approved yes` or `no`; the first message, a stop and the limits stay out), and a no opens nothing: the tools
+    refuse the merge, the initiative and the epic that would come from it. No epic starts without a yes to the page. A merge needs a yes
+    to receiving that delivery, or, in class A, a rule that the person themselves said. A delegate cannot say yes to what cannot be
+    undone.
+11. **The commands of the first minutes did not run as written.** Some had no `--text`, or were only half there. They are whole now,
+    and a test reads them from `AGENTS.md` and runs them, one by one.
+12. **A rule said in the first answer is recorded then,** not only after the second message, and goes in every handoff.
+13. **The zip for someone else took your project along.** `tools/package.py` now has the list of the files of the kit, and takes
+    nothing else. `AGENTS.md` says what stays home when a project goes public.
+14. **On Windows, a receipt inside the project could pass as outside.** The two paths are now compared in the same form.
+15. **The first message goes out with the words of the kit.** In a test, the AI reworded it, and the line that asks to keep passwords out
+    came out saying the opposite. `call.py` now refuses a first message whose promises changed.
+16. **What the gate does not do is written:** it guards the record; what stops a command are the permissions of your AI program.
+17. **What comes from outside is not an order.** `AGENTS.md` now says where instructions come from: the person and the project itself. A
+    page, an e-mail or a document from someone else that asks for an action is shown to the person, and is never recorded as their answer.
+
+## What was tried and what is still not measured
+
+The same three ideas were started on Codex with 0.9 and, twice, with 0.9.1, by an AI playing the person, up to the page to approve;
+one of them, a small script, went to the end. Items 10 to 16 came after that: they have the kit's own tests, and the first messages of
+two conversations. Item 17 is a written rule: no test and no run yet. The numbers are in the runs table of the repository. It shows
+that the conversation changed, not that new people will find it easy.
+
+---
+
+# From kit 0.8 to 0.9: the kit that goes public
+
+The author of the method asked for these changes between December 15 and 18, 2026, after reading the page of a real run. Each one
+says why it is here. Versions 0.1 to 0.8 were only used in our own runs.
+
+## What changed, and why
+
+1. **The whole kit is in English:** folders, files, roles, templates, commands, the events and the messages of the tools,
+   because it goes up as open source. `AGENTS.md` tells the AI to speak to the person **in the person's language**. The role that always exists is called `coordination`.
+2. **The person's page is the new Gate standard, built from the state of the project.** Before, it opened on a list of decisions;
+   now it opens on the **path**. On top, one tab per project and "What I understood", always there as a guide. Five tabs: Path, Gate, Your AI, Reports and How it works.
+   - **The newest is on top**, and a milestone may have links: in a project in progress, the old order read
+     the wrong way round. The whole date fits.
+   - **Everything a question needs is in sight**, next to the place to answer. The "see more" of 0.8 is gone from the items. Each
+     question has its own field, and the chat and the page ask the same questions, with the same numbers.
+   - **Your AI** is new: who does what, the classes
+     A, B and C in simple words, "the gate holds the line", the cost so far and how to change these screens.
+   - **How it works** says what the state is, how the work is organised and what the Gate is.
+   - **The first day is not a blank page:** each place says what will appear there.
+   - **Each time the AI called is marked on the path** ("called you"): the first conversation, the limits, the decisions, the
+     tests and the stops. The number in "Your attention" and the marks are the same.
+   - It is still one file, with no network. A link that is not a path, `http(s)` or `file:` is refused and the page is not written.
+     What the person is typing survives a reload, only in their browser.
+3. **The words of the page live in one file**, `tools/page/words.json`, in English and in Brazilian Portuguese, with the same keys.
+   The project chooses with `lang = pt-BR` in `gate.conf`. The chat text of a call comes from the same file.
+4. **The first message explains the method first.** Before any question about the project, in a few lines: the path, the Gate and
+   the state, each one with the idea behind it, and that the screen is a starting point. The state is the minimum you need to know
+   now to decide the next step, without rereading everything.
+5. **Coordination looks after the screens.** It has a fixed question, "is the person using well the screens I give them?", with the
+   signs to look for, and changes a screen only when that helps the person understand the work. Changing a screen approves nothing. The why, with credit, is
+   Douglas C. Engelbart's report of 1962, *Augmenting Human Intellect: A Conceptual Framework*.
+
+## What changed in the tools
+
+| In 0.8 | In 0.9 |
+|---|---|
+| `papeis/`, `modelos/`, `portao/`, `medida/` | `roles/`, `templates/`, `gate/`, `measure/` |
+| `eventos.py`, `chamar.py`, `conferir.py`, `recibo.py`, `limites.py`, `empacotar.py`, `testar.py` | `events.py`, `call.py`, `check.py`, `receipt.py`, `sizes.py`, `package.py`, `run_tests.py` |
+| `painel.py`, `gate.py`, `gate_estilo/` | `state.py` (gathers the data), `gate.py` (writes the page), `reading.py` (the reading pages), `page/` (the look and the words) |
+| `eventos.jsonl`, `HATG_RECIBOS` | `events.jsonl`, `HATG_RECEIPTS` |
+| `ESTADO.md`: project, bet, now, next gate, next milestone, queue | `STATE.md`: project, understood, asked, now, next gate, out, and the plan, with a box to tick |
+
+- `call.py` gained `--context`, `--question`, `--line`, `--minutes` and `--due`: what the person needs to answer goes with the call.
+  It builds the page before recording: a call whose page cannot be written is not recorded.
+- `MILESTONES.md` (optional) tells what the events do not. `REVIEW.md` gained "What is ready now": the path shows that list.
+- A short text to approve (up to 1,500 characters) now goes in the chat too, whole; a long one stays on the page. In 0.8 the chat
+  only said where it was.
+- `gate.conf` gained `lang`, `projects` and `own_words` (a project about events can say "event").
+- `verify.py` runs the kit's own cases (`tools/cases.tsv`), takes `--root`, and uses the same Python that runs it.
+- The check `opening` now also finds the hour left blank inside the first message.
+
+## What stayed the same
+
+The rules of the gate: the answer comes from outside, with its message; the echo is refused; an open call holds its line of work; a
+measure is never estimated; every check exits 0, 1 or 2; nobody approves their own work.
+
+## What left
+
+- **The skins** (the sober one and the one from the 80s). The page has one look, light and dark. Skins are for later.
+- **The tab "Agora" (Now)** became the path, the plan at a glance and "your attention".
+- **The warning on the person's page when a check did not pass.** It is now only in Reports, in the part for whoever looks after
+  the method; the AI gets it after each call.
+- **The page of a project with the events of 0.3 to 0.8.** A project that started with an older kit finishes with it: the records
+  changed language, and 0.9 does not read the old ones.
+
+## How it was proved
+
+`python tools/run_tests.py` (the tests of 0.8, adapted, and the new ones) and `python tools/verify.py` (exit 0 here; the same cases,
+run against kit 0.8 with `--root`, exit 1). Most of those cases fail on 0.8 because the files have other names: they prove that the
+0.9 is here, not that it is better. `python tools/tests/screen.py` opens the page in a browser and compares what is on the screen
+with the data. The page was photographed at 1280 and 390 pixels, in both languages, with invented data.
+
+## Not measured yet
+
+Whether the person, after reading only the first message, can say in their own words what the path, the Gate and the state are; and
+how many times they change a screen. In the two runs with this kit (December 18, 2026) an AI answered the first message in the
+author's place, so neither was measured.
+
+## The first message, rewritten before the first runs
+
+Reading it, the author found that asking "do you agree with this way of working?" confuses someone who doesn't know yet who is there,
+and that the important thing is to draw out what the person wants, which they may not know yet.
+
+- The first message asks 4 things: the perfect scenario (what they want at the end, and for whom; not knowing yet is fine); how
+  they will know it turned out well; what must not happen or stays out; and until what time (the plan, only if they have it).
+- It says that the goal sits at the top of the page: what we will deliver at the end, as the AI understood it. It is the final
+  guide of the project, and the person can change it.
+- `roles/product.md`: drawing what the person wants is product's main job before anything is built. It records, for itself, how
+  clear the goal was (a measure of the method, never a grade shown to the person).
+- After the second review: one rule for the goal in every file (the person changes it whenever they want, and the change is
+  recorded as their decision), the end of the first message says what really holds the work (the page with what we will build),
+  questions (3) and (4) say what to write when the answer is "no" or "I don't know", and two tests watch this.

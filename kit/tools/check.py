@@ -1,0 +1,493 @@
+"""The checks of the method: a rule that must always hold becomes code.
+
+    python tools/check.py               (all of them)
+    python tools/check.py snapshot      (just one: snapshot, forecast, opening, attention, flow, origin, person)
+    python tools/check.py person --receipts <file>      (whoever keeps the gate; or the variable HATG_RECEIPTS)
+
+Each check exits 0 (passed), 1 (failed) or 2 (did not run). "Did not run" never counts as passed.
+All together: 1 if any failed; else 2 if any did not run; else 0.
+
+| Check | What fails it |
+|---|---|
+| snapshot  | a call recorded without the whole snapshot (now, next gate, cost, then, forecast) or without the page |
+| forecast  | a stage started with no forecast and base (or no reason for having none); a stage ended without forecast, actual and difference |
+| opening   | more than one call before the first work starts; a blank of a template left empty (<...>, HH:MM, XX%) in a project file; a session with calls whose session_start has neither the message that opened it nor the reason |
+| attention | an answer without attention_min or helped (empty on purpose is fine); a decision on a call with no answer before it; a delivery that went in with no yes about it |
+| flow      | a coordination stage that is neither opening nor closing; work started with no plan reading; STATE.md longer than one screen, or without its lines; a spike without "worth it?"; the page before the environment; an epic started with an "unknown"; an "unknown" settled with no decision of the person |
+| origin    | an initiative, an epic or a spike without the person's decision it came from; a role without its 4 answers |
+| person    | an event of the person without the quoted message, in echo or without who; with the receipt: a message that is not in it. Without the receipt: 2 |
+
+`person` has two parts. The inside part always runs. The outside part compares each message with the receipt of whoever
+keeps the gate: a file OUTSIDE the project, one JSON line per message sent (tools/receipt.py). Without the receipt,
+`person` exits 2: the agent alone never proves that a message came from outside.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import events as ev  # noqa: E402
+
+STATE_MAX_LINES = 25
+STATE_MAX_WORDS = 250
+STATE_FIELDS = ("Project", "Understood", "Now")
+SNAPSHOT_KEYS = ("now", "next_gate", "cost", "then", "forecast")
+ROLE_SECTIONS = ("The question it answers", "What it delivers", "Who it hands to", "What it never decides")
+PROJECT_FILES = ("STATE.md", "STATE_NOTES.md", "OPENING.md", "WHAT_WE_WILL_BUILD.md")
+PLACEHOLDER = re.compile(r"<[^<>\n]{1,80}>|\bHH:MM\b|\bXX%|\bYYYY-MM-DD\b|\bNNN\b")
+RECEIPTS_ENV = "HATG_RECEIPTS"
+PLAIN = "plain:"  # the key of the plain form in the receipt dictionary
+SHA_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+class Result:
+    def __init__(self, name: str):
+        self.name, self.problems, self.notes, self.not_run = name, [], [], None
+        self.alerts: list[str] = []  # always shown, passed or not
+
+    @property
+    def code(self) -> int:
+        if self.not_run:
+            return 2
+        return 1 if self.problems else 0
+
+    def line(self) -> str:
+        word = {0: "passed", 1: "FAILED", 2: "DID NOT RUN"}[self.code]
+        detail = self.not_run or "; ".join(self.problems) or "; ".join(self.notes) or "ok"
+        if self.alerts:
+            detail += " · " + "; ".join(self.alerts)
+        return f"{self.name}: {word} · {detail}"
+
+
+class ReceiptError(Exception):
+    """The receipt could not be read (the check exits 2)."""
+
+
+def load_receipts(root: Path, path: str | Path) -> dict[str, set]:
+    """The receipt of whoever keeps the gate: {sha256: {ids of the calls the message answered (None = not said)}}. The
+    sha256 of the plain form goes into the same dictionary, with the key "plain:<sha>"."""
+    file, root = Path(path).expanduser().resolve(), root.resolve()  # both, or Windows compares two spellings of one folder
+    if file == root or root in file.parents:
+        raise ReceiptError(f"the receipt is inside the project ({file.name}): it lives with whoever keeps the gate, "
+                           "outside the folder the agent writes to")
+    if not file.is_file():
+        raise ReceiptError(f"the receipt does not exist: {file}")
+    out: dict[str, set] = {}
+    for number, line in enumerate(file.read_text(encoding="utf-8").splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+            sha = row["sha256"]
+            if not isinstance(sha, str) or not SHA_RE.match(sha):
+                raise ValueError(sha)
+            ref = row.get("answers")
+            if ref is not None and not isinstance(ref, int):
+                raise ValueError(ref)
+            plain = row.get("sha256_plain")
+            if plain is not None and (not isinstance(plain, str) or not SHA_RE.match(plain)):
+                raise ValueError(plain)
+        except (ValueError, KeyError, TypeError) as error:
+            raise ReceiptError(f"line {number} of the receipt is invalid") from error
+        out.setdefault(sha, set()).add(ref)
+        if plain:
+            out.setdefault(PLAIN + plain, set()).add(ref)
+    return out
+
+
+def person_problems(events: list[dict], receipts: dict[str, set] | None) -> dict[int, str]:
+    """{id: the problem} of each event of the person (not invalidated) that fails the `person` check."""
+    out: dict[int, str] = {}
+    bad = ev.invalidated(events)
+    ids = ev.by_id(events)
+    for e in events:
+        if e.get("role") != "person" or e["id"] in bad:
+            continue
+        name = f"#{e['id']} ({e['type']})"
+        sha = e.get("message_sha256")
+        if not sha:
+            out[e["id"]] = f"{name} has no message from outside (message_sha256)"
+            continue
+        if not ev.WHO_RE.match(str(e.get("who") or "")):
+            out[e["id"]] = f"{name} does not say who answered (person or delegate: <name>)"
+            continue
+        call = ids.get(e.get("answers"))
+        call = call if call and call["type"] == "call" else None
+        before = [x for x in ev.session_of(events, e["id"]) if x["id"] < e["id"]]
+        origin = ev.echo_of(ev.echo_sources(events, call, before), e)
+        if origin:
+            out[e["id"]] = f"{name} is an echo: the message is {origin}"
+            continue
+        if receipts is not None:
+            refs = receipts.get(sha)
+            plain = e.get("message_sha256_plain")
+            if plain and PLAIN + plain in receipts:  # an editor changed the lists on the way
+                refs = (refs or set()) | receipts[PLAIN + plain]
+            if refs is None:
+                out[e["id"]] = f"{name} has a message that is not in the outside receipt"
+            elif e.get("answers") is not None and None not in refs and e["answers"] not in refs:
+                out[e["id"]] = (f"{name}: in the receipt, this message answers "
+                                + ", ".join(f"#{r}" for r in sorted(refs)) + f", not #{e['answers']}")
+    return out
+
+
+def receipts_path(explicit: str | None = None) -> str | None:
+    return explicit or os.environ.get(RECEIPTS_ENV) or None
+
+
+def strip_comments(text: str) -> str:
+    return re.sub(r"<!--.*?-->", "", text, flags=re.S)
+
+
+def check_snapshot(root: Path, events: list[dict]) -> Result:
+    res = Result("snapshot")
+    calls = [e for e in events if e["type"] == "call"]
+    for c in calls:
+        r = c.get("snapshot") or {}
+        missing = [k for k in SNAPSHOT_KEYS if not str(r.get(k) or "").strip()]
+        if missing:
+            res.problems.append(f"call #{c['id']} without its snapshot: {', '.join(missing)} missing")
+        if not c.get("page"):
+            res.problems.append(f"call #{c['id']} without the path of the page")
+        for key in ("call_kind", "class"):
+            if not c.get(key):
+                res.problems.append(f"call #{c['id']} without {key}")
+    if calls and not (root / "gate.html").is_file():
+        res.problems.append("there are calls, but gate.html does not exist (rebuild it: python tools/gate.py)")
+    res.notes.append(f"{len(calls)} calls with a snapshot" if calls else "no call yet")
+    return res
+
+
+def check_forecast(root: Path, events: list[dict]) -> Result:
+    res = Result("forecast")
+    starts = [e for e in events if e["type"] == "stage_start"]
+    for s in starts:
+        prev = s.get("forecast")
+        if prev is None:
+            if not str(s.get("no_forecast") or "").strip():
+                res.problems.append(f"stage #{s['id']} ({s.get('stage')}) has neither a forecast nor the reason")
+        elif not prev.get("base") or (prev.get("points") is None and prev.get("minutes") is None):
+            res.problems.append(f"stage #{s['id']} ({s.get('stage')}): a forecast without a number or without a base")
+    for f in (e for e in events if e["type"] == "stage_end"):
+        missing = [k for k in ("forecast", "minutes", "diff_min", "start_id") if k not in f]
+        if missing:
+            res.problems.append(f"stage end #{f['id']} without {', '.join(missing)}")
+    res.notes.append(f"{len(starts)} stages with a forecast" if starts else "no stage yet")
+    return res
+
+
+def check_opening(root: Path, events: list[dict]) -> Result:
+    res = Result("opening")
+    first_work = next((e for e in events if e["type"] == "stage_start" and e["role"] != "coordination"), None)
+    before = [e for e in events if e["type"] == "call" and (first_work is None or e["id"] < first_work["id"])]
+    # besides the first one, ONE call about a file in roles/ is fine (the new role the person asked for)
+    role = next((c for c in before[1:] if (c.get("ref") or "").startswith("roles/")), None)
+    if role is not None and len(before) <= 2:
+        res.notes.append(f"call #{role['id']} is the new role the person asked for ({role['ref']})")
+        before = [c for c in before if c is not role]
+    if len(before) > 1:
+        res.problems.append(f"{len(before)} calls before the first work starts (the opening is one call): "
+                            + ", ".join(f"#{c['id']}" for c in before))
+    paths = [root / name for name in PROJECT_FILES]
+    if (root / "decisions").is_dir():
+        paths += sorted((root / "decisions").glob("*.md"))
+    for path in paths:
+        if not path.is_file():
+            continue
+        text = strip_comments(path.read_text(encoding="utf-8"))
+        text = re.sub(r"```.*?```", "", text, flags=re.S) if path.name != "OPENING.md" else text
+        found = sorted(set(PLACEHOLDER.findall(text)))
+        if found:
+            res.problems.append(f"{path.relative_to(root).as_posix()} still has a blank of the template: "
+                                + ", ".join(found[:4]))
+    for e in events:
+        found = PLACEHOLDER.findall(e.get("text") or "")
+        if found:
+            res.problems.append(f"event #{e['id']} still has a blank of the template: {found[0]}")
+    for n, s in enumerate(ev.sessions(events), start=1):
+        start = s["start"]
+        has_call = any(x["type"] == "call" for x in s["events"])
+        if has_call and not start.get("message_sha256") and not str(start.get("no_message") or "").strip():
+            res.problems.append(f"session {n} (#{start['id']}) has a call, but its session_start has neither the message "
+                                "that opened it nor the reason (--message or --no-message)")
+    res.notes.append("the opening in one call" if before else "the opening has not happened yet")
+    return res
+
+
+def check_attention(root: Path, events: list[dict]) -> Result:
+    res = Result("attention")
+    events = ev.effective(events)
+    answers = [e for e in events if e["type"] == "answer"]
+    for a in answers:
+        for key in ("attention_min", "helped"):
+            if key not in a:
+                res.problems.append(f"answer #{a['id']} without {key} (empty on purpose is fine; absent is not)")
+    answered = set()
+    for e in events:
+        if e["type"] == "answer":
+            answered.add(e.get("answers"))
+        elif e["type"] == "decision" and e.get("answers") is not None and e["answers"] not in answered:
+            res.problems.append(f"decision #{e['id']} is about call #{e['answers']}, with no answer of the person before it")
+    first = next((e["id"] for e in events if "approved" in e), None)  # before it, a kit that did not say yes or no
+    for e in events:
+        if e["type"] == "merge" and first is not None and e["id"] > first:
+            why = ev.merge_problem(root, [x for x in events if x["id"] < e["id"]], e.get("item") or "", e.get("decision"))
+            if why:
+                res.problems.append(f"#{e['id']}, {e.get('item')} went in, but {why}")
+    res.notes.append(f"{len(answers)} answers with attention and help" if answers else "no answer yet")
+    return res
+
+
+def check_flow(root: Path, events: list[dict]) -> Result:
+    res = Result("flow")
+    ids = ev.by_id(events)
+    meterless: dict[int, list[int]] = {}  # stages with no reading, by a decision of the person
+    for e in events:
+        if e["type"] == "stage_start":
+            if e["role"] == "coordination" and e.get("stage") not in ev.COORDINATION_STAGES:
+                res.problems.append(f"stage #{e['id']}: coordination opened '{e.get('stage')}' (passing along is not a stage)")
+            if e["role"] != "coordination" and e.get("remaining") is None:
+                dec = ids.get(e.get("no_meter"))
+                if dec and dec["type"] == "decision" and dec.get("role") == "person" and dec.get("no_meter"):
+                    meterless.setdefault(dec["id"], []).append(e["id"])
+                else:
+                    res.problems.append(f"stage #{e['id']}: work started with no plan reading")
+            if e.get("stage") == "spike":
+                ok = ids.get(e.get("worth_it"))
+                if not ok or ok["type"] != "decision" or ok.get("role") != "person":
+                    res.problems.append(f"stage #{e['id']}: a spike started without the person deciding 'worth it?'")
+        if e["type"] == "spike":
+            dec = ids.get(e.get("decision"))
+            if e["role"] != "coordination" or not dec or dec["type"] != "decision" or dec.get("role") != "person":
+                res.problems.append(f"spike event #{e['id']}: it must be coordination's, with the person's decision")
+    seen_env: dict | None = None
+    bad = ev.invalidated(events)
+    for e in events:
+        if e["id"] in bad:
+            continue
+        if e["type"] == "environment":
+            unknown = [k for k in ev.ENVIRONMENT_KEYS
+                       if ((seen_env or {}).get("environment") or {}).get(k) == "unknown"]
+            settled = [k for k in unknown if (e.get("environment") or {}).get(k) != "unknown"]
+            dec = ids.get(e.get("decision"))
+            if settled and not (dec and dec["type"] == "decision" and dec.get("role") == "person"
+                                and dec["id"] > seen_env["id"] and dec["id"] not in bad):
+                res.problems.append(f"environment #{e['id']}: the 'unknown' in {', '.join(settled)} went away without a "
+                                    "decision of the person (the answer of the spike, or going on as it is)")
+            seen_env = e
+        elif e["type"] == "stage_start" and e.get("role") != "coordination":
+            if e.get("stage") == "page" and seen_env is None:
+                res.problems.append(f"stage #{e['id']}: the page started before the environment was checked")
+            unknown = [k for k in ev.ENVIRONMENT_KEYS
+                       if ((seen_env or {}).get("environment") or {}).get(k) == "unknown"]
+            if (e.get("item") or "").startswith("epic-") and unknown:
+                res.problems.append(f"stage #{e['id']}: {e['item']} started with 'unknown' in "
+                                    f"{', '.join(unknown)} in environment #{seen_env['id']} (a spike comes first)")
+    state = root / "STATE.md"
+    if state.is_file():
+        text = strip_comments(state.read_text(encoding="utf-8"))
+        lines = [line for line in text.splitlines() if line.strip()]
+        words = len(text.split())
+        missing = [f for f in STATE_FIELDS if not re.search(rf"^- \*{{0,2}}{f}\*{{0,2}}:", text, flags=re.M)]
+        if not ev.answered_ids(events):  # before their first answer nobody knows the project: nothing is invented
+            missing = []
+        if missing:
+            res.problems.append("STATE.md without the line(s) " + ", ".join(f"'- {f}:'" for f in missing)
+                                + " (the page reads them by these names, in any language)")
+        if len(lines) > STATE_MAX_LINES or words > STATE_MAX_WORDS:
+            res.problems.append(f"STATE.md has {len(lines)} lines and {words} words: one screen is up to "
+                                f"{STATE_MAX_LINES} lines and {STATE_MAX_WORDS} words (the rest goes in STATE_NOTES.md)")
+        else:
+            res.notes.append(f"STATE.md in one screen ({len(lines)} lines, {words} words)")
+    for dec_id, stages in meterless.items():
+        res.notes.append(f"{len(stages)} {'stage' if len(stages) == 1 else 'stages'} with no plan reading, by decision "
+                         f"#{dec_id} of the person: the cost is not measured")
+    return res
+
+
+def check_origin(root: Path, events: list[dict], receipts: dict[str, set] | None = None) -> Result:
+    res = Result("origin")
+    ids = ev.by_id(events)
+    bad = ev.invalidated(events)
+    rejected = person_problems(events, receipts)
+
+    def is_person_decision(i: int | None) -> bool:
+        d = ids.get(i) if i is not None else None
+        return bool(d and d["type"] == "decision" and d.get("role") == "person")
+
+    def rejection(i: int | None) -> str | None:
+        """A decision that was invalidated, or that fails the `person` check, is the origin of nothing."""
+        if i in bad:
+            return f"its origin decision #{i} was invalidated (#{bad[i]['id']})"
+        if i is not None and ids[i].get("approved") is False:
+            return f"its origin decision #{i} is a no: it opens no work"
+        if i in rejected:
+            return f"its origin decision fails the person check: {rejected[i]}"
+        return None
+
+    inis = {e["initiative"]: e for e in events if e["type"] == "initiative"}
+    for name, e in inis.items():
+        if not is_person_decision(e.get("decision")):
+            res.problems.append(f"{name} without the person's decision it came from")
+        elif rejection(e.get("decision")):
+            res.problems.append(f"{name}: {rejection(e.get('decision'))}")
+    items = set()
+    for folder, kind in (("epics", "epic"), ("spikes", "spike")):
+        base = root / folder
+        if base.is_dir():
+            for path in sorted(p for p in base.iterdir() if p.is_dir() and re.match(r"^\d{3}", p.name)):
+                items.add(f"{kind}-{path.name[:3]}")
+    items |= {e["item"] for e in events if (e.get("item") or "").startswith(("epic-", "spike-"))}
+    for item in sorted(items):
+        origin = ev.item_origin(root, item)
+        if origin["folder"] is None:
+            res.problems.append(f"{item} is in the events, but has no folder with its main file")
+            continue
+        if not origin["initiative"]:
+            res.problems.append(f"{item} without the line **Initiative:** INI-NN")
+        elif origin["initiative"] not in inis:
+            res.problems.append(f"{item} points to {origin['initiative']}, which was never recorded (initiative event)")
+        if not is_person_decision(origin["decision"]):
+            res.problems.append(f"{item} without the line **Origin decision:** event N, of a decision of the person")
+        elif rejection(origin["decision"]):
+            res.problems.append(f"{item}: {rejection(origin['decision'])}")
+    roles = root / "roles"
+    if roles.is_dir():
+        for path in sorted(roles.glob("*.md")):
+            if path.name.startswith("_"):
+                continue
+            text = strip_comments(path.read_text(encoding="utf-8"))
+            for section in ROLE_SECTIONS:
+                m = re.search(r"^## " + re.escape(section) + r"\s*\n(.*?)(?=^## |\Z)", text, flags=re.M | re.S)
+                if not m or not m.group(1).strip() or PLACEHOLDER.search(m.group(1)):
+                    res.problems.append(f"roles/{path.name} without the answer '{section}'")
+    res.notes.append(f"{len(inis)} initiatives, {len(items)} epics and spikes with an origin" if (inis or items)
+                     else "no initiative yet")
+    return res
+
+
+NO_RECEIPT = "the outside receipt was not checked"
+
+
+def check_person(root: Path, events: list[dict], receipts: dict[str, set] | None = None,
+                 receipt_error: str | None = None) -> Result:
+    res = Result("person")
+    person = [e for e in events if e.get("role") == "person"]
+    bad = ev.invalidated(events)
+    found = person_problems(events, receipts)
+    res.problems.extend(found[i] for i in sorted(found))
+    for answer, call, seconds in ev.fast_answers(events):
+        res.alerts.append(f"alert: #{answer['id']} answers #{call['id']}: {ev.fast_text(seconds)}")
+    gone = sorted(i for i in bad if any(e["id"] == i for e in person))
+    if gone:
+        res.alerts.append("invalidated (marked, they do not count): " + ", ".join(f"#{i}" for i in gone))
+    if not res.problems:
+        if receipt_error:
+            res.not_run = f"{NO_RECEIPT}: {receipt_error}"
+        elif receipts is None:
+            res.not_run = (f"{NO_RECEIPT} ({len(person)} events of the person with the message quoted): whoever keeps the "
+                           f"gate runs this check with their receipt ({RECEIPTS_ENV}=<file> or --receipts)")
+        else:
+            res.notes.insert(0, f"{len(person) - len(gone)} events of the person, all in the outside receipt")
+    return res
+
+
+CHECKS = {"snapshot": check_snapshot, "forecast": check_forecast, "opening": check_opening,
+          "attention": check_attention, "flow": check_flow, "origin": check_origin, "person": check_person}
+
+
+def run(root: Path, names: list[str] | None = None, receipts: str | Path | None = None) -> list[Result]:
+    """The checks. The receipt comes from the argument or, without it, from the variable HATG_RECEIPTS."""
+    names = names or list(CHECKS)
+    events, problems = ev.read_events(root)
+    receipt_data, receipt_error = None, None
+    path = receipts_path(str(receipts) if receipts else None)
+    if path and ("person" in names or "origin" in names):
+        try:
+            receipt_data = load_receipts(root, path)
+        except (ReceiptError, OSError, UnicodeDecodeError) as error:
+            receipt_error = str(error)
+    results = []
+    for name in names:
+        if problems:
+            res = Result(name)
+            res.not_run = f"{ev.EVENTS_FILE} is invalid: " + "; ".join(problems)
+        else:
+            try:
+                if name == "person":
+                    res = check_person(root, events, receipt_data, receipt_error)
+                elif name == "origin":
+                    res = check_origin(root, events, receipt_data)
+                else:
+                    res = CHECKS[name](root, events)
+            except (OSError, UnicodeDecodeError, KeyError, TypeError, ValueError) as error:
+                res = Result(name)
+                res.not_run = f"could not read: {error}"
+        results.append(res)
+    return results
+
+
+def only_missing_receipt(results: list[Result]) -> bool:
+    """Everything passed except `person`, which did not run only because the outside receipt is missing (the normal case
+    when the agent runs it)."""
+    rest = [r for r in results if r.name != "person"]
+    person = [r for r in results if r.name == "person"]
+    return (bool(person) and person[0].code == 2 and (person[0].not_run or "").startswith(NO_RECEIPT)
+            and all(r.code == 0 for r in rest))
+
+
+def overall(results: list[Result]) -> int:
+    codes = [r.code for r in results]
+    if 1 in codes:
+        return 1
+    if 2 in codes:
+        return 2
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if "-h" in argv or "--help" in argv:
+        print(__doc__)
+        return 0
+    options = {}
+    for flag in ("--root", "--receipts"):
+        if flag in argv:
+            i = argv.index(flag)
+            if i + 1 >= len(argv):
+                print(f"did not run: {flag} without a path")
+                return 2
+            options[flag] = argv[i + 1]
+            del argv[i:i + 2]
+    root_arg = options.get("--root")
+    unknown = [a for a in argv if a not in CHECKS]
+    if unknown:
+        print("did not run: unknown check: " + ", ".join(unknown) + " (there are: " + ", ".join(CHECKS) + ")")
+        return 2
+    try:
+        root = Path(root_arg).resolve() if root_arg else ev.find_root()
+        if not (root / "AGENTS.md").is_file():
+            raise ev.NotRun(f"{root} has no AGENTS.md")
+    except ev.NotRun as error:
+        print(f"did not run: {error}")
+        return 2
+    results = run(root, argv or None, options.get("--receipts"))
+    for r in results:
+        print(r.line())
+    code = overall(results)
+    if code == 2 and only_missing_receipt(results):
+        print("the others passed; person waits for the receipt of whoever keeps the gate (it does not count as passed)")
+    else:
+        print({0: "all passed", 1: "some failed", 2: "some did not run (that does not count as passed)"}[code])
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

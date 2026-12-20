@@ -1,0 +1,8 @@
+# written by tools/gate.py from the state of the project: rebuild it, do not version it
+gate.html
+gate_files/
+# what the person already has (notes, spreadsheets): real data stays outside git
+data/
+.venv/
+__pycache__/
+*.pyc
