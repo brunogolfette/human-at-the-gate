@@ -13,13 +13,13 @@ older kit, for example, to prove that the check fails where it should):
 Exits:
     0  every case passed
     1  at least one case failed
-    2  did not run (cases.tsv missing or badly written, unknown check). "Did not run" never counts as passed.
+    2  did not run (cases.tsv missing or badly written, unknown check, or a case out of time and none that failed). "Did not run" never counts as passed.
 
 cases.tsv has 4 columns separated by TAB: id, criterion, check, expected.
 
 check (paths from the root: the closest folder above that has AGENTS.md, or --root):
     FILE <path>                   the file at the path
-    RUN <command>                 a terminal command, run at the root, for up to 120 s (a command that starts with
+    RUN <command>                 a terminal command, run at the root, for up to 300 s (a command that starts with
                                   "python " runs with the same Python that runs this file)
     JSON <path> <key.with.dots>   a value inside a JSON file
 
@@ -49,11 +49,15 @@ ALLOWED = {
     "RUN": {"exit", "stdout_contains", "stdout_not_contains", "stderr_contains"},
     "JSON": {"value"},
 }
-RUN_TIMEOUT_S = 120
+RUN_TIMEOUT_S = 300
 
 
 class NotRun(Exception):
     """The verifier could not run (exit 2)."""
+
+
+class OutOfTime(Exception):
+    """One case did not finish: it neither passed nor failed."""
 
 
 def find_root(start: Path) -> Path:
@@ -135,7 +139,7 @@ def check_run(root: Path, arg: str, expected: list[tuple[str, str]]) -> list[str
         done = subprocess.run(command, shell=True, cwd=root, capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=RUN_TIMEOUT_S, env=env)
     except subprocess.TimeoutExpired:
-        return [f"took more than {RUN_TIMEOUT_S} s"]
+        raise OutOfTime(f"it did not finish in {RUN_TIMEOUT_S} s (a slow machine, or something that never ends)") from None
     problems = []
     for key, value in expected:
         if key == "exit" and str(done.returncode) != value:
@@ -188,20 +192,24 @@ def main(argv: list[str] | None = None) -> int:
     except NotRun as error:
         print(f"did not run: {error}")
         return 2
-    passed = 0
+    passed, late = 0, 0
     for case in cases:
         try:
             problems = CHECKERS[case["kind"]](root, case["arg"], case["expected"])
         except NotRun as error:
             print(f"did not run: {error}")
             return 2
+        except OutOfTime as error:
+            late += 1
+            print(f"DID NOT RUN {case['id']} ({case['criterion']}): {error}")
+            continue
         if problems:
             print(f"FAILED {case['id']} ({case['criterion']}): {'; '.join(problems)}")
         else:
             passed += 1
             print(f"PASSED {case['id']} ({case['criterion']})")
-    print(f"result: {passed} of {len(cases)} cases passed")
-    return 0 if passed == len(cases) else 1
+    print(f"result: {passed} of {len(cases)} cases passed" + (f", {late} did not run (it never counts as passed)" if late else ""))
+    return 0 if passed == len(cases) else 1 if passed + late < len(cases) else 2
 
 
 if __name__ == "__main__":

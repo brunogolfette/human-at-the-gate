@@ -34,6 +34,18 @@ def fill(sentence: str, **values) -> str:
     return re.sub(r"\{(\w+)\}", lambda m: str(values.get(m.group(1), m.group(0))), sentence)
 
 
+def said_texts(w: dict, p: dict) -> list[str]:
+    """What was recorded as said by the person: the 5 newest, the exact words, the time, and what to do if it was not them."""
+    if not p.get("said"):
+        return []
+    shown = [s for s in p["said"] if s["open"]]
+    shown += [old for s in shown for old in s.get("instead_of") or []]
+    return [w["said_h"], w["said_p"], w["said_not_me_h"], w["said_not_me_p"], w["said_receipt"], w["swap_top"] if p.get("swapped") else "",
+            *([w["swap_h"]] if any(s.get("instead_of") for s in shown) else []),
+            *([w["said_cut"]] if any(s["cut"] for s in shown) else []),
+            *(x for s in shown for x in (s["when"], s["about"], s["said"], s["noted"], s["soon"], s["by"], s["gone"], s["asked"]))]
+
+
 def expected(w: dict, p: dict, tab: str) -> list[str]:
     """What has to be readable in a tab, from the data of the project."""
     if tab == "path":
@@ -46,13 +58,12 @@ def expected(w: dict, p: dict, tab: str) -> list[str]:
         return out + ([w["order"], w["filter_decision"]] if p["path"] else [w["path_empty"], w["first_start"] if p["first_day"] else ""])
     if tab == "gate":
         if not p["gate"] and not p["stops"]:
-            done = [w["gate_done_h"], p["reports"]["decisions"][0]["answer"]] if p["reports"]["decisions"] else []
+            done = said_texts(w, p)
             return [w["gate_first"] if p["first_day"] else w["gate_empty"], fill(w["gate_again"], text=p["again"]) if p["again"] else "", *done]
         forms = [it for it in p["gate"] if not it.get("opening")]
         out = [w["deeper"], w["copy_answer"], w["note_label"]] if forms else []
         out += [x for it in p["gate"] if it.get("opening") for x in (it["title"], it["line"])]
-        if p["reports"]["decisions"]:
-            out += [w["gate_done_h"], w["gate_done_p"], p["reports"]["decisions"][0]["answer"]]
+        out += said_texts(w, p)
         for it in forms:
             out += [it["title"], it["effort"], it["line"], it["due"], *it["context"], *it["questions"], *it.get("checked", [])]
             out += [(it.get("how_to_use") or {}).get("text", ""), *(x for k, v in it["facts"] for x in (k, v))]

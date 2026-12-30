@@ -208,9 +208,11 @@ C. And a rule keeps B and C honest: a change to the method has to say which numb
 Two early tests and thirteen experiments (numbered 3 to 17, with gaps), between 7 and 14 December 2026, on Codex, Gemini
 and Claude, all in personal projects. Runs that started later are not counted here.
 
-All 15 ran on versions 0.1 to 0.7 of the kit. The one you can download is 0.9.1: 0.9 with the first conversation made again and
+All 15 ran on versions 0.1 to 0.7 of the kit. The one you can download is 0.9.2. Version 0.9.1 was 0.9 with the first conversation made again and
 a memory that doesn't grow with the project. An AI playing a person took [one small project](#one-project-start-to-finish) to
-the end with it. No person has done it yet.
+the end with it, and no person has done it. A test from outside found four things in 0.9.1. Version 0.9.2 fixes
+three and puts the fourth in sight, an answer made up by the AI. It went through three simulated runs, with
+another AI as the person. No person has used it yet.
 
 Two runs on 18 December used 0.9, both to build the same small app, a page with the cost of each project. The one on
 Gemini went from start to finish, and I accepted the result myself. The one on Codex delivered the page and left one part

@@ -1,6 +1,6 @@
 # Human at the Gate: the guide
 
-**For kit 0.9.1** · December 2026 · [Versão em português](../pt-BR/guide.md) · [The article](article.md)
+**For kit 0.9.2** · December 2026 · [Versão em português](../pt-BR/guide.md) · [The article](article.md)
 
 This guide shows how to use the kit, step by step, with two examples: a small app and a pile of paperwork. You don't
 need to program to follow it.
@@ -13,7 +13,7 @@ folder of plain files that tells this AI how to work with you:
 - It splits the work into parts and does most of it alone.
 - Someone who didn't do a part checks it.
 - When a decision is yours, it stops, shows you what you need on one page, and waits.
-- Nothing that can't be undone (publishing, deleting, paying, sending) happens without your yes.
+- The rule: nothing that can't be undone (publishing, deleting, paying, sending) without your yes.
 
 Three words are enough to follow everything:
 
@@ -44,6 +44,8 @@ computer (the kit's tools use nothing else). Earlier versions of the kit ran on 
    start."** `AGENTS.md` is the file in the kit that tells the AI how to work.
 
 If your AI cannot download, copy what is inside `kit/` into the folder yourself and write only: **"Read AGENTS.md and start."**
+
+Use it on a computer for now: on a phone it has not been tested yet.
 
 One warning before you drop files in. The kit keeps everything in your folder, but whatever the AI reads goes to the
 company that runs that AI. Don't put in a document number, a password or someone else's data if the work doesn't need
@@ -104,7 +106,10 @@ Each thing waiting for you is one item, and each item reads on its own:
 Answer in the chat, in your own way: "A", "go ahead", "I like it, but change the colour". If you prefer, mark your choice on the
 page, add a note, click "Copy the answer" and paste it in the chat. The button only copies. Nothing happens until you send it.
 
-The page renews itself while it is open. Below what waits for you are your rules and what you already decided.
+The page renews itself while it is open. Below what waits for you are your rules and **"Recorded as said by you"**: each answer the AI
+recorded as yours, in the words of the record (the first 300 characters), with the time and what it noted. An answer that was taken out
+stays there, struck through; if another one took its place, you see the two together. When the record came less than two minutes after the question, it
+says how soon: quick answers happen, and only you know if that one was yours.
 
 Four habits that help:
 
@@ -113,8 +118,15 @@ Four habits that help:
 2. **You can disagree with the recommendation.** If you always say yes to it, stop and look at one item again, properly.
    Approving more and checking less is the biggest risk of working like this.
 3. **Silence is never a yes.** What you don't answer keeps waiting.
-4. **Only you answer.** If an approval shows up that you didn't give, say so. The AI has to mark it as invalid, and the
-   item goes back to waiting.
+4. **Only you answer.** That is the rule, and the kit can't enforce it: an AI can write an answer you never gave. So look now and then at
+   "Recorded as said by you". If you didn't say one of them, write "Stop. I didn't say that." The AI has to mark it as invalid, and
+   the item goes back to waiting. Ask also what was already done because of it.
+
+**If you use a terminal,** you can also keep your own receipt: a file outside the project folder, with one line for each answer you send,
+and a command that says which recorded answers are not in it. You run it, never the AI. It catches a slip. An AI that wants to hide
+something can change the tool that compares, so a serious check uses a copy of the kit that the AI never opens. The commands are in the
+kit's `README.md`, under "Your own receipt". If two questions were waiting and you answered only one, put its number in the line: without it,
+the same words recorded for both pass. If you never open a terminal, looking at the Gate is what protects you.
 
 ## The other tabs, and how to change them
 
@@ -282,8 +294,9 @@ pick two items and check them again. The number alone doesn't say which of the t
 
 ## What the gate does not do
 
-The gate guards the record. The kit's tools refuse to write that something was approved when you said no, or said nothing. But a
-tool made of files can't hold the hand of an AI that runs a command outside it. What really stops a command are the permissions of
+The gate guards the record. The kit's tools refuse to write that something was approved when the recorded answer is a no, or when there is none. But a
+tool made of files can't hold the hand of an AI that runs a command outside it, and it can't tell an answer of yours from one the AI made
+up: it only puts it where you can see it. What really stops a command are the permissions of
 your AI program. So leave on the ones that ask you first, above all for the internet, for deleting and for anything outside the
 project folder. And give it no password, no card and no key it doesn't need today.
 
@@ -301,7 +314,7 @@ to obey it, and to show you the sentence. That lowers the risk and doesn't end i
 | A number looks too good | Ask whether it was measured. An empty measure sometimes turns into a zero |
 | It asks too often | Ask it to bring the small things together, and to do the As alone and tell you later |
 | It stopped for a reason that isn't yours | The message says who can solve it. When it is solved, write "continue" |
-| An answer is recorded that you didn't give | Say so at once. Nothing that came from it counts |
+| An answer is recorded that you didn't give | Write "Stop. I didn't say that", with its time. Nothing that came from it counts, and ask what was already done |
 
 ## For whoever installs it
 
@@ -314,10 +327,10 @@ to obey it, and to show you the sentence. That lowers the risk and doesn't end i
 - **If it isn't your computer,** leave a shortcut to `gate.html` on the person's desktop, explain the three words above
   and stay close during the first conversation.
 - **If you leave an AI answering in your place,** it has to be a different AI, outside that conversation, and keep at
-  least one gate for yourself. Open with the longer text above, and say in it who answers. Keep a receipt outside the
-  project folder of every message you send (`tools/receipt.py`), and let the check compare: `python tools/check.py person
+  least one gate for yourself. Open with the longer text above, and say in it who answers. Here the receipt is worth the
+  work: every message you send, outside the project folder (`tools/receipt.py`), and the check compares: `python tools/check.py person
   --receipts "<the path of the receipt>"`. We do this because once an agent answered its own gates and every other check passed.
-  The receipt only proves something if the agent can't write to it.
+  The receipt only proves something if the agent can't write to it, nor to the copy of the kit that compares.
 - **To test the kit itself,** in its own folder: `python tools/run_tests.py` and `python tools/verify.py`. They end in 0
   (passed), 1 (failed) or 2 (did not run). The zip that `tools/package.py` makes comes without the tests.
 - **If the project goes to a public place,** leave out the conversation: `events.jsonl` keeps parts of what you wrote in the chat, and
@@ -325,7 +338,9 @@ to obey it, and to show you the sentence. That lowers the risk and doesn't end i
 
 ## What we don't know yet
 
-Version 0.9.1 is new: an AI playing the person took one small script to the end with it, and no person has done it yet. Version 0.9 has been through two measured runs; the 15
+Version 0.9.2 is new, and no person has used it yet. It went through three simulated runs, each with a different Claude model as the AI at work
+and another AI as the person: two delivered, the smallest model didn't. A test from outside found four things in 0.9.1 (in it, an AI played
+both sides): this version fixes three and puts the fourth in sight, an answer made up by the AI. With 0.9.1, an AI playing the person took one small script to the end, and no person has done it. Version 0.9 has been through two measured runs; the 15
 before them used versions 0.1 to 0.7, with the author, AIs answering in his place and one AI playing a person.
 [The article](article.md#what-15-runs-showed) says how they ended. One person from outside used 0.9 and got stuck in the first
 conversation; 0.9.1 was born from that. We don't know how many minutes of attention a project takes, or whether the same work would go

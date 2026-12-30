@@ -22,8 +22,11 @@ What the person needs to answer goes in sight: --context (what they need to know
 The size of each text is a suggestion (tools/sizes.py): what goes over is recorded anyway, and you get a note. The
 method words are a rule (tools/method_words.txt): a call that uses one is not recorded.
 
+A blank of a template left empty (<...>, "until HH:MM") in a file the person's page is built from, in STATE_NOTES.md or in any text of
+the call stops everything before the record: nothing is written, and it says what is missing. So does a file that is not in UTF-8.
+
 Exits: 0 recorded and the page rebuilt; 1 recorded, but a check of the method did not pass (what to fix comes after the
-line for the AI); 2 did not run (nothing was recorded).
+line for the AI); 2 did not run (nothing was recorded: fix what it says and run it again).
 """
 
 from __future__ import annotations
@@ -119,6 +122,15 @@ def build_call(root: Path, events: list[dict], args: argparse.Namespace) -> dict
                 for x in state.review_problems(root, folder)]
     if problems:
         raise ev.NotRun("the reviewer's 5 lines that this call carries use method words: " + "; ".join(problems))
+    every = [(flag, value) for flag, value, _ in texts] + [("--note", args.note), ("--who-solves", args.who_solves), ("--due", args.due),
+                                                           ("--now", args.now)]
+    missing = [f"{flag} still has a blank of the template: {', '.join(check.blanks_in(value or ''))}" for flag, value in every
+               if check.blanks_in(value or "")]
+    missing += check.file_blanks(root)
+    if missing:
+        raise ev.NotRun("nothing was recorded, and the person was not called. Fill this first, or take the line out if you cannot "
+                        "fill it yet, and run the same command again: " + "; ".join(missing)
+                        + ". (Not a blank? In a file, put it between backticks; in the call, say it in other words.)")
     shown = []
     for rel in args.show or []:
         path = (root / rel).resolve()

@@ -21,7 +21,8 @@ Before I write the page for you to approve, help me with this:
 
 If my guesses are good, just say "go ahead".
 
-You can follow everything on [your page](<link>). The goal is at the top. The **path** shows what is done and what comes next. The
-**Gate** is where the decisions that are yours wait for you. It is only a starting point: if you prefer to see things another
-way, tell me and I change it.
+You can follow everything on [your page](<link>), on the computer: on a phone it has not been tested yet. The goal is at the top. The
+**path** shows what is done and what comes next. The **Gate** is where the decisions that are yours wait for you, and where you see what
+I recorded as said by you: if you did not say it, tell me. If you use a terminal, you can also keep your own receipt of what you send
+(ask me how). The page is only a starting point: if you prefer to see things another way, tell me and I change it.
 ```

@@ -43,7 +43,7 @@ def read_config(root: Path | None) -> dict[str, str]:
     """gate.conf: one "key = value" per line (a colon works too); # starts a comment. Without it, the defaults."""
     out: dict[str, str] = {}
     try:
-        text = (root / CONFIG).read_text(encoding="utf-8") if root else ""
+        text = (root / CONFIG).read_text(encoding="utf-8-sig") if root else ""
     except (OSError, UnicodeDecodeError):
         text = ""
     for line in text.splitlines():
@@ -96,13 +96,13 @@ def day(w: dict[str, str], value: str | datetime, at: datetime, today: bool = Tr
 
 def read(path: Path) -> str | None:
     try:
-        return path.read_text(encoding="utf-8")
+        return path.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError):
         return None
 
 
 def has_blank(text: str) -> bool:
-    return bool(check.PLACEHOLDER.search(text))
+    return bool(check.blanks_in(text))
 
 
 def state_fields(root: Path) -> dict[str, str]:
@@ -402,9 +402,11 @@ def solved_stops(root: Path, events: list[dict]) -> list[dict]:
 
 def decisions(root: Path, events: list[dict]) -> list[dict]:
     """The person's decisions, one per answered call, in the order of the clock: {"id", "time", "kind", "question",
-    "answer", "delegate", "ref", "opening"}."""
+    "answer", "delegate", "ref", "opening", "swapped": it took the place of another answer}."""
     eff = ev.effective(events)
-    out = []
+    gone, out = taken_out(events), []
+    every = {x["id"]: x for x in events if x["type"] == "call"}
+    left = [x for x in events if x["type"] == "answer" and x["id"] in gone and x.get("answers") in every]
     for c in (x for x in eff if x["type"] == "call" and x.get("call_kind") != "stop"):
         answers = ev.answers_of(events, c["id"])
         if not answers:
@@ -413,8 +415,130 @@ def decisions(root: Path, events: list[dict]) -> list[dict]:
         dec = next((x for x in eff if x["type"] == "decision" and x.get("answers") == c["id"]), None)
         out.append({"id": c["id"], "time": a["time"], "kind": c.get("call_kind"), "opening": is_opening(c),
                     "question": clean_title(parse_options(c["text"])[0], root),
-                    "answer": answer_sentence(root, c, dec, a), "delegate": delegate_name(a), "ref": c.get("ref")})
+                    "answer": answer_sentence(root, c, dec, a), "delegate": delegate_name(a), "ref": c.get("ref"),
+                    "swapped": any(took_the_place(x, a, every, gone[x["id"]]["id"]) for x in left)})
     return out
+
+
+def when_of(w: dict[str, str], value: str, at: datetime) -> str:
+    when = ev.parse_time(value)
+    return f"{day(w, when, at)}, {when.strftime('%H:%M')}"
+
+
+def about_of(root: Path, w: dict[str, str], e: dict, calls: dict[int, dict]) -> str:
+    """What a message recorded as the person's is about: the question it answers, a rule, or the conversation."""
+    call = calls.get(e.get("answers"))
+    if e.get("rule") or not call:
+        return w["said_rule"] if e.get("rule") else w["said_loose"]
+    return (w["first_talk"] if is_opening(call)
+            else person_clean(call.get("what_happened") or "", root) or clean_title(parse_options(call["text"])[0], root))
+
+
+def question_of(call: dict) -> tuple:
+    """What makes two calls the same question: the same words, about the same piece. Never "almost the same"."""
+    return (call["text"].strip(), call.get("item") or "project", (call.get("what_happened") or "").strip())
+
+
+def taken_out(events: list[dict]) -> dict[int, dict]:
+    """{id: the invalidation} of what the person said and no longer counts: taken out itself, or with the question it answers. A rule
+    does not go with the question: it holds for the whole project."""
+    bad = ev.invalidated(events)
+    return {e["id"]: bad.get(e["id"]) or bad[e["answers"]] for e in events if e.get("role") == "person"
+            and (e["id"] in bad or (e.get("answers") in bad and not e.get("rule")))}
+
+
+def took_the_place(old: dict, new: dict, calls: dict[int, dict], left: int) -> bool:
+    """`new` came in the place of `old`, which was taken out by the invalidation `left`: in the same call, or in another call with the
+    same question."""
+    if old["answers"] == new["answers"]:
+        return left < new["id"]
+    return old["id"] < new["id"] and question_of(calls[old["answers"]]) == question_of(calls[new["answers"]])
+
+
+def recorded_as_said(root: Path, w: dict[str, str], events: list[dict], at: datetime) -> list[dict]:
+    """Every message recorded as the person's, the newest first, with its words as they are in the record. The AI writes that
+    record, so the person has to be able to see it, also what no longer counts: an answer that was taken out stays, with the time,
+    the reason and who asked; when another one took its place, it goes inside that one ("instead_of"). "open": in sight without a
+    click. An answer and the decisions made of the same message are one entry."""
+    bad, gone = ev.invalidated(events), taken_out(events)
+    calls = {e["id"]: e for e in events if e["type"] == "call"}
+    soon = {a["id"]: seconds for a, _, seconds in ev.fast_answers(events)}
+    found: dict[tuple, dict] = {}
+    for e in events:
+        if e.get("role") != "person" or not (e.get("message") or "").strip():
+            continue
+        out = gone.get(e["id"])
+        linked = e.get("answers") in calls and not e.get("rule")  # a rule is an entry of its own: it holds for the whole project
+        key = (e["answers"] if linked else None, (e.get("message_sha256") or e["message"]) if linked else e["id"], out and out["id"])
+        x = found.setdefault(key, {
+            "id": e["id"], "call": key[0], "answers": key[0], "out": out, "with_question": bool(out) and e["id"] not in bad, "time": e["time"], "when": when_of(w, e["time"], at),
+            "about": about_of(root, w, e, calls), "said": ev.readable(e["message"]) or w["said_unreadable"], "cut": ev.was_cut(e),
+            "mark": [w["said_yes"] if e["approved"] else w["said_no"]] if e.get("approved") is not None else [], "notes": [],
+            "soon": say(w, "said_soon", time=ev.how_soon(soon[e["id"]])) if e["id"] in soon else "",
+            "by": say(w, "by_delegate", name=delegate_name(e)) if delegate_name(e) else "", "gone": "", "asked": "", "instead_of": []})
+        text = person_clean(e.get("text") or "", root)
+        x["notes"] = [y for y in x["notes"] if y == text or not text.startswith(y)]  # the longer one says it all
+        if text and not any(same_text(text, y) for y in [x["said"], *x["mark"], *x["notes"]]):
+            x["notes"].append(text)
+    entries = list(found.values())
+    for x in entries:
+        out, notes, with_question = x.pop("out"), x.pop("mark") + x.pop("notes"), x.pop("with_question")
+        x["noted"] = say(w, "said_noted", text=" · ".join(notes)) if notes else ""
+        x["left"] = out["id"] if out else None
+        if out:
+            x["gone"] = say(w, "said_gone_question" if with_question else "said_gone", when=when_of(w, out["time"], at), why=ev.readable(out.get("reason") or "—"))
+            words = ev.readable(out.get("message") or "")
+            x["asked"] = (w["said_gone_ai"] if not words else say(w, "said_gone_by", name=delegate_name(out), text=words) if delegate_name(out)
+                          else say(w, "said_gone_asked", text=words))
+    for x in entries:  # the one that took the place of another carries it
+        if x["call"] and not x["gone"]:
+            x["instead_of"] = [y for y in entries if y["gone"] and y["call"] and "inside" not in y and took_the_place(y, x, calls, y["left"])]
+            for y in x["instead_of"]:
+                y["inside"] = True
+    entries = [x for x in reversed(entries) if "inside" not in x]
+    room = {True: 5, False: 5}  # the 5 newest answers and the 5 newest of the conversation: small notes never push an answer away
+    for x in entries:
+        kind = x["call"] is not None
+        x["open"] = room[kind] > 0 or bool(x["gone"] or x["instead_of"] or x["soon"])
+        room[kind] -= 1
+    recent = any(x["instead_of"] and ev.parse_time(x["time"]) >= at - timedelta(days=7) for x in entries)
+    for x in [y for z in entries for y in (z, *z["instead_of"])]:
+        for key in ("call", "answers", "left", "inside", "time"):
+            x.pop(key, None)
+    if recent:
+        entries[0]["swapped"] = True
+    return entries
+
+
+# ---------- the receipt, in the words of the person who runs it ----------
+
+
+def receipt_sentence(root: Path, events: list[dict], e: dict, kind: str, count: int = 0, others: list[dict] | None = None) -> str:
+    """One thing that does not match, said as on the page: the time, the question and the words. Never the number of an event."""
+    w, at = words_of(root), ev.now()
+    head = (f"{when_of(w, e['time'], at)} · {about_of(root, w, e, {x['id']: x for x in events if x['type'] == 'call'})} · "
+            f"“{sizes.short(' '.join(ev.readable(e['message']).split()), 30)[0]}”")
+    return f"{head}: " + say(w, f"rec_{kind}", **({"n": count, "m": len(others or []) + 1, "others": "; ".join(
+        when_of(w, x["time"], at) for x in others or [])} if kind == "again" else {}))
+
+
+def receipt_report(root: Path, events: list[dict], problems: list[str], several: list[list[dict]]) -> str:
+    """several: the messages that one line of the receipt covers for more than one question (check.several_questions)."""
+    w = words_of(root)
+    calls = {x["id"]: x for x in events if x["type"] == "call"}
+    doubts = []
+    for group in several:
+        first = {e["answers"]: e for e in group if e.get("answers")}
+        doubts.append("- " + say(w, "rec_several", n=len(first), text=sizes.short(" ".join(ev.readable(group[0]["message"]).split()), 30)[0],
+                                 abouts="; ".join(about_of(root, w, e, calls) for e in first.values())))
+    said = recorded_as_said(root, w, events, ev.now())
+    gone = [x for y in said for x in (y, *y["instead_of"]) if x["gone"]]
+    out = ([w["rec_bad"], *(f"- {x}" for x in problems), w["rec_do"]] if problems
+           else [say(w, "rec_ok_but" if doubts else "rec_ok", n=len(check.messages_recorded(events, set(ev.invalidated(events)))))])
+    out += doubts
+    if gone:
+        out += [w["rec_gone"], *(f"- {x['when']} · {x['about']} · “{sizes.short(' '.join(x['said'].split()), 30)[0]}”. {x['gone']}" for x in gone)]
+    return "\n".join(out)
 
 
 def delivered(root: Path, w: dict[str, str], events: list[dict]) -> list[dict]:

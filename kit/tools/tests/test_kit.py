@@ -503,9 +503,9 @@ class TestPerson(PersonBase):  # the gate is outside
             self.p.answer(c, "Ana, on behalf of the person: approved.", who="delegate: Ana", helped="empty", decide=True)
         line = self.person().line()
         self.assertEqual(self.person().code, 1)
-        self.assertIn(f"#{c + 1} (answer) has a message that is not in the outside receipt", line)
-        self.assertIn(f"#{c + 2} (decision) has a message that is not in the outside receipt", line)
-        self.assertIn("answered in 56 s: check who answered", line)
+        self.assertIn("“Ana, on behalf of the person: approved.”: it is not in your receipt", line)
+        self.assertEqual(line.count("it is not in your receipt"), 1)  # the answer and its decision are one message
+        self.assertIn("recorded 56 s after the call", line)
 
     def test_with_the_receipt_it_passes_and_without_it_did_not_run(self):
         opening = "Read AGENTS.md and resume. Wait at each gate."
@@ -538,7 +538,7 @@ class TestPerson(PersonBase):  # the gate is outside
         self.p.answer(first, "Approved, go on.")
         second = self.open_call("Allow the second part", kind="delivery")
         self.p.answer(second, "Approved, go on.")
-        self.assertIn(f"answers #{first}, not #{second}", self.person().line())
+        self.assertIn("in your receipt, these words answer another question", self.person().line())
 
     def test_a_delegate_says_so(self):
         c = self.open_call()
@@ -606,7 +606,6 @@ class TestPerson(PersonBase):  # the gate is outside
         out = self.p.call()[1]
         self.assertIn(call.AI_ONLY, out)
         self.assertGreater(out.index("Stop here. Record the answer only when it arrives from outside"), out.index(call.AI_ONLY))
-        self.p.write("STATE.md", "# State\n\n- Project: <a short name>\n")
         person, ai = self.p.call(ref="X.md", text="Approve the text")[1].split(call.AI_ONLY)
         self.assertIn("opening: FAILED", ai)  # what to fix goes to the AI, never to the person
         self.assertNotIn("FAILED", person)
@@ -1347,13 +1346,17 @@ class TestLinks(Base):
 
     def test_nothing_from_a_file_becomes_code(self):
         self.p.write("notes.md", '# T\n\n<script>alert(1)</script> [x](javascript:alert(1)) `<b>` </script><!-- c -->\n')
-        self.recorded(self.p.call("--show", "notes.md", text="Read </script><script>alert(2)</script>", ref="notes.md"))
+        self.recorded(self.p.call("--show", "notes.md", text="Read </script\n><script\n>alert(2)</script\n>", ref="notes.md"))
         page = (self.p.root / "gate.html").read_text(encoding="utf-8")
         self.assertEqual(page.count("</script>"), 1)
         self.assertEqual(page.count("<script"), 1 + page[page.index(gate.START):page.index(gate.END)].count("<script"))
         html = data_of(page)["projects"][0]["gate"][0]["shown"][0]["html"]
         self.assertNotIn("<script", html)
         self.assertNotIn("href", html)
+        self.p.answer(self.p.last()["id"], "</script><script>alert(3)</script>")  # their words go on the page too
+        page = (self.p.root / "gate.html").read_text(encoding="utf-8")
+        self.assertEqual(page.count("</script>"), 1)
+        self.assertEqual(data_of(page)["projects"][0]["said"][0]["said"], "</script><script>alert(3)</script>")
 
     def test_a_problem_in_another_project_does_not_hold_this_one(self):
         other = self.p.root.parent / "other"
@@ -1394,7 +1397,7 @@ class TestWords(Samples):
     def test_every_word_is_used_and_none_is_missing(self):
         source = "".join((TOOLS / f).read_text(encoding="utf-8") for f in
                          ("gate.py", "state.py", "call.py", "reading.py", "page/page.html"))
-        dynamic = ("filter_", "tab_", "t_", "now_", "q_", "line_", "undo_", "item_", "role_", "degree_", "how_", "cost_", "plan_",
+        dynamic = ("filter_", "tab_", "t_", "now_", "q_", "line_", "rec_", "undo_", "item_", "role_", "degree_", "how_", "cost_", "plan_",
                    "attention_", "class_")
         for key in state.all_words()["en"]:
             self.assertTrue(key in source or key.startswith(dynamic), key)
@@ -1478,9 +1481,9 @@ class TestAwakening(Samples):
                 self.assertIn(x, " ".join(first_message(lang).split()), lang)
 
     def test_the_second_message_shows_small_steps_and_guesses(self):
-        for lang, said in (("en", ("**What I understood:**", "**I would go in small steps,**", "My guess:", "\"go ahead\"", "The **path**", "The\n**Gate**",
+        for lang, said in (("en", ("**What I understood:**", "**I would go in small steps,**", "My guess:", "\"go ahead\"", "The\n**path**", "The **Gate**",
                                    "only a starting point")),
-                           ("pt-BR", ("**O que eu entendi:**", "**Eu iria por partes pequenas,**", "Meu palpite:", "\"pode ir\"", "O **Percurso**",
+                           ("pt-BR", ("**O que eu entendi:**", "**Eu iria por partes pequenas,**", "Meu palpite:", "\"pode ir\"", "O\n**Percurso**",
                                       "**Gate**", "só um ponto de partida"))):
             text = second_message(lang)
             spots = [text.index(x) for x in said]
@@ -1779,11 +1782,41 @@ class TestScreen(Samples):
         full["stops"] = [{"n": 91, "what": "The site that sends messages is closed.", "who": "Maria", "note": "Can you open it again?"}]
         full["reports"]["warning"] = "a warning of the method"
         club.update(gate=[], stops=[], again="you read the list.", path=[s for s in club["path"] if not s.get("gate")])
+        old = {"when": "today, 14:20", "about": "Publish the site", "said": "no, not yet", "cut": False, "noted": "What the AI noted: a no",
+               "soon": "", "by": "Recorded as answered for you by Ana.", "gone": "No longer counts since 14:25.", "asked": "Nobody asked.", "open": True}
+        new = {**old, "said": "approved " * 30, "cut": True, "by": "", "gone": "", "asked": "", "soon": "Recorded 5 s after.", "instead_of": [old]}
+        full["said"] = [new, {**old, "said": "taken out"}, {**old, "said": "an older one", "gone": "", "asked": "", "open": False}]
+        full["swapped"] = True
         data["projects"].append({**club, "id": "one", "button": "One thing", "title": "One thing", "again": "",
                                  "gate": [next(it for it in full["gate"] if it["options"])]})
         path = Path(self.tmp.name) / "everything.html"
         path.write_text(gate.render(data), encoding="utf-8")
         return path
+
+    def test_one_hidden_thing_is_not_many(self):
+        """The button that shows the older ones, on the path and in the Gate, with 1 and with 2 of them."""
+        if screen.no_browser():
+            self.skipTest(f"the drawn page was not checked ({screen.no_browser()})")
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            for lang, one, two in (("en", "Show the older one", "Show the 2 older ones"), ("pt-BR", "Mostrar o mais antigo", "Mostrar os 2 mais antigos")):
+                for hidden, text in ((1, one), (2, two)):
+                    data = data_of(self.pages[lang, "full"])
+                    data.pop("words")
+                    project = data["projects"][0]
+                    step = {"type": "done", "label": "x", "text": "x", "date": ""}
+                    project["path"] = [step] * (30 + hidden)
+                    project["said"] = [{**project["said"][0], "open": i >= hidden} for i in range(hidden + 1)]
+                    path = Path(self.tmp.name) / "older.html"
+                    path.write_text(gate.render(data), encoding="utf-8")
+                    page = browser.new_page()
+                    page.goto(path.as_uri())
+                    self.assertEqual(page.locator("#p-path .card > .btn").inner_text(), text)
+                    page.click("#t-gate")
+                    self.assertEqual(page.locator("#said summary").inner_text(), text)
+                    page.close()
+            browser.close()
 
     def test_what_the_data_has_is_on_the_screen(self):
         reason = screen.no_browser()
@@ -1856,14 +1889,555 @@ class TestVerify(unittest.TestCase):
         self.assertEqual(self.run_cases("C1\tA\tLOOK x\texists=yes")[0], 2)
         self.assertEqual(self.run_cases(good, header="a\tb")[0], 2)
         self.assertEqual(self.run_cases()[0], 2)  # no case: never passed
+        with mock.patch.object(verify, "RUN_TIMEOUT_S", 0.05):  # out of time is not a failure, and not a pass
+            slow = 'C2\tA\tRUN python -c "import time; time.sleep(5)"\texit=0'
+            code, out = self.run_cases(slow, good)
+            self.assertEqual(code, 2)
+            self.assertIn("DID NOT RUN C2", out)
+            self.assertNotIn("FAILED", out)
+            self.assertIn("PASSED C1", out)
+            self.assertEqual(self.run_cases(slow, "C1\tA\tFILE nothing.md\texists=yes")[0], 1)
         self.assertEqual(quiet(verify.main, ["--root", str(self.root / "nothing here")])[0], 2)
+
+
+# ---------- new in 0.9.2: what a test from outside found ----------
+
+
+class At(PersonBase):
+    """A person, a call, and the clock where the test needs it."""
+
+    T0 = datetime(2026, 12, 23, 14, 0).astimezone()
+
+    def at(self, seconds: float):
+        return mock.patch.object(ev, "now", return_value=self.T0 + timedelta(seconds=seconds))
+
+    def asked(self, seconds: float = 0) -> int:
+        with self.at(seconds):
+            return self.open_call("Approve the page")
+
+    def said(self, message: str, call_id: int, seconds: float, *extra, **more) -> int:
+        with self.at(seconds):
+            return self.p.answer(call_id, message, *extra, **{"decide": True, **more})
+
+    def seen(self, seconds: float = 3600) -> list[dict]:
+        with self.at(seconds):
+            return self.p.data().get("said") or []
+
+    def summary(self, seconds: float = 3600) -> str:
+        with self.at(seconds):
+            return self.ok(self.p.ev("summary"))
+
+
+class TestBlanksBeforeTheRecord(Base):
+    """A blank of a template is found before the call is recorded, not after."""
+
+    def test_the_notes_with_blanks_stop_the_call_and_nothing_is_recorded(self):
+        self.p.write("STATE_NOTES.md", text_of("templates/STATE_NOTES.md"))
+        out = self.refused(self.p.call(), "nothing was recorded", "STATE_NOTES.md still has a blank of the template", "<date>")
+        self.assertNotIn(call.AI_ONLY, out)  # and there is no message to send to the person
+        self.assertEqual(self.p.events(), [])
+        self.assertFalse((self.p.root / "gate.html").exists())
+
+    def test_the_same_for_every_file_the_check_looks_at_and_for_the_call(self):
+        for rel, text in (("STATE.md", "- Project: <a short name>\n"), ("OPENING.md", text_of("templates/FIRST_MESSAGE.md")),
+                          ("WHAT_WE_WILL_BUILD.md", "# <the name>\n"), ("decisions/001-x.md", "# Decision\n\nuntil HH:MM\n")):
+            self.p.write(rel, text)
+            self.refused(self.p.call(ref="X.md"), rel + " still has a blank")
+            (self.p.root / rel).unlink()
+        self.refused(self.p.call(ref="X.md", then="<what comes after this answer>"), "--then still has a blank")
+        self.assertEqual(self.p.events(), [])
+
+    def test_filled_in_the_call_goes_out(self):
+        self.p.write("STATE_NOTES.md", text_of("templates/STATE_NOTES.md"))
+        self.refused(self.p.call())
+        self.p.write("STATE_NOTES.md", "# Notes\n\n<!-- <a comment> -->\n- The page uses a `<table>`\n\n```\n<p>x</p>\n```\n")  # none is a blank
+        self.ok(self.p.call())
+        self.assertEqual(len(self.p.events()), 1)
+        self.assertEqual(self.p.check("opening").code, 0)
+
+
+    def test_every_text_the_person_reads_is_looked_at(self):
+        stop = {"--what-happened": "The site is closed", "--note": "Hi, can you open it?"}
+        for flag in ("--what-happened", "--note", "--who-solves"):
+            more = {**stop, flag: "Hi <name>, look"}
+            self.refused(self.p.call(*(x for pair in more.items() for x in pair), kind="stop", ref="X.md", text="The AI stopped"),
+                         f"{flag} still has a blank of the template: <name>")
+        for flag in ("--context", "--question", "--undo", "--how-to-use", "--line", "--due", "--now"):
+            self.refused(self.p.call(flag, "ask <name of the shop>", ref="X.md", text="Approve the list"), f"{flag} still has a blank")
+        self.assertEqual(self.p.events(), [])
+
+    def test_what_only_looks_like_a_blank_passes(self):
+        fine = ("a List<String> and a Map<K, V>", "see <https://example.org/a?b=1>", "write to Ana <ana" + "@example.org>", "3 < 5 and 9 > 7",
+                "the hour goes as HH:MM", "the codes NNN and YYYY-MM-DD", "a <table> with <br/> and <a href=x>")
+        self.p.write("STATE_NOTES.md", "# Notes\n\n" + "".join(f"- {x}\n" for x in fine) + "\n~~~\n<a blank here is code>\n~~~\n")
+        for text in fine:
+            self.recorded(self.p.call("--context", text, ref="X.md", text="Approve the list"))
+        self.p.write("STATE_NOTES.md", "- <a real one>\n- Now: stop at HH:MM\n")
+        self.refused(self.p.call(ref="X.md"), "<a real one>", "HH:MM")
+
+    def test_a_file_saved_in_another_way_says_which_and_what_to_do(self):
+        """What the PowerShell of Windows writes when nobody says how."""
+        for encoding in ("utf-16", "cp1252"):
+            for rel in ("STATE_NOTES.md", "STATE.md", "gate.conf"):
+                (self.p.root / rel).write_text("- Project: a página\n", encoding=encoding)
+                out = self.refused(self.p.call(), "nothing was recorded", f"{rel} is not saved as UTF-8", "save it again")
+                self.assertNotIn("codec", out)
+                (self.p.root / rel).unlink()
+        self.assertEqual(self.p.events(), [])
+        self.p.write("gate.conf", "\ufefflang = pt-BR\n")  # UTF-8 with the mark that Windows puts first
+        self.assertEqual(state.lang_of(self.p.root), "pt-BR")
+
+    def test_the_other_tools_name_the_file_too(self):
+        self.p.opening()
+        (self.p.root / "STATE_NOTES.md").write_text("página", encoding="utf-16")
+        code, out = self.p.ev("resume")
+        self.assertIn("STATE_NOTES.md is not saved as UTF-8", out)
+        self.assertIn("STATE_NOTES.md is not saved as UTF-8", self.p.check("opening").line())
+
+
+class TestOnlyWhatIsKnown(At):
+    """The kit knows what was recorded, not who wrote it: it says only that."""
+
+    def test_the_summary_says_marked_and_never_answered_by(self):
+        self.said("approved, go ahead", self.asked(), 0)
+        out = self.summary()
+        self.assertIn("answers marked as the person's own: 1 of 1", out)
+        self.assertIn("the kit does not see who wrote them", out)
+        self.assertNotIn("answered by the person", out)
+        self.assertIn("1 of the 1 recorded less than 2 min after the call (the fastest: 0 s): a sign to look at, not a proof", out)
+
+    def test_an_answer_that_took_its_time_has_no_sign(self):
+        self.said("approved, go ahead", self.asked(), 600)
+        out = self.summary()
+        self.assertIn("marked as the person's own: 1 of 1", out)
+        self.assertNotIn("a sign to look at", out)
+        self.assertNotIn("alert", out)
+
+    def test_a_quick_person_is_not_accused(self):
+        self.said("A, please", self.asked(), 40)
+        self.assertIn("recorded 40 s after the call: it may be a quick person", self.summary())
+        self.assertEqual(len([e for e in self.p.events() if e["type"] == "answer"]), 1)  # it is recorded, and it counts
+        self.assertEqual(ev.open_calls(self.p.events()), [])
+        for lang in LANGS:
+            w = state.all_words()[lang]
+            self.assertNotRegex(" ".join(v for k, v in w.items() if k.startswith("said_")).lower(), r"fake|invented|suspici|falsa|inventad|suspeit")
+
+    def test_the_answers_of_a_delegate_are_counted_apart(self):
+        self.said("approved", self.asked(), 600, who="delegate: Ana", helped="delegated_ai")
+        self.assertIn("marked as the person's own: 0 of 1 (the other 1, as a delegate's)", self.summary())
+
+
+class TestWhoSolvesIt(unittest.TestCase):
+    def test_the_sentence_is_right_with_the_name_that_comes_with_the_kit(self):
+        for lang in LANGS:
+            w = state.all_words()[lang]
+            for key in ("stop_do_text", "stop_copied", "chat_stop_3"):
+                self.assertNotIn(" a a ", state.say(w, key, who=w["who_default"]), key)
+
+
+class TestTheClockOfASession(At):
+    """A session nobody closed is open, not at work: the folder may have been left alone."""
+
+    def session(self) -> None:
+        with self.at(0):
+            self.ok(self.p.add("session_start", "coordination", "--no-message", "x", "--text", "x"))
+        self.asked(5 * 60)
+
+    def test_a_folder_left_alone_is_not_work(self):
+        self.session()
+        out = self.summary(247 * 60)
+        self.assertIn("session 1: open for 247 min (not a working time); from its first to its last record: 5 min", out)
+        self.assertNotIn("session 1: 247 min", out)
+
+    def test_a_closed_session_keeps_its_time(self):
+        self.session()
+        with self.at(12 * 60):
+            self.ok(self.p.add("session_end", "coordination", "--text", "end", "--waiting"))
+        out = self.summary(247 * 60)
+        self.assertIn("session 1: closed, 12 min from start to end", out)
+        self.assertNotIn("open for", out)
+
+
+class TestWhatWasRecordedAsSaid(At):
+    """An AI can still invent an answer. The person sees it on the page, word for word, and what to do about it."""
+
+    def test_an_invented_yes_is_in_front_of_the_person_at_once(self):
+        call_id = self.asked()
+        self.said("approved, you may go", call_id, 0)
+        page = (self.p.root / "gate.html").read_text(encoding="utf-8")  # nobody ran gate.py: the record itself rebuilt the page
+        found = data_of(page)["projects"][0].get("said") or [{}]
+        self.assertEqual(len(found), 1)  # the answer and its decision are one message
+        self.assertEqual(found[0].get("said"), "approved, you may go")
+        self.assertEqual((found[0]["when"], found[0]["about"]), ("today, 14:00", "Approve the page"))
+        self.assertIn("a yes", found[0]["noted"])
+        self.assertIn("Recorded 0 s after the question", found[0]["soon"])
+        for lang, stop in (("en", "Stop. I didn't say that"), ("pt-BR", "Pare. Eu não disse isso")):
+            self.assertIn(stop, state.all_words()[lang]["said_not_me_p"])
+
+    def test_a_real_answer_has_no_sign_and_a_no_is_a_no(self):
+        self.said("not yet, the title is wrong", self.asked(), 1500, "--approved", "no")
+        entry = (self.seen() or [{}])[0]
+        self.assertEqual((entry.get("said"), entry.get("soon")), ("not yet, the title is wrong", ""))
+        self.assertIn("a no, or something to change first", entry["noted"])
+
+    def test_every_message_is_there_the_newest_first(self):
+        """The first conversation, a rule, what was settled in the chat and a stop: not only the approvals."""
+        self.said("a list for my family", self.asked(), 300)
+        for i, extra in enumerate((("--rule",), ())):
+            with self.at(400 + i):
+                self.ok(self.p.add("decision", "person", "--who", "person", "--message", f"words {i}", "--text", f"noted {i}", *extra))
+        with self.at(500):
+            self.recorded(self.p.call("--what-happened", "The site is closed", "--note", "Hi, can you open it?", kind="stop", ref="X.md",
+                                      text="The AI stopped"))
+        self.said("continue", self.p.last()["id"], 900, decide=False)
+        seen = self.seen()
+        self.assertEqual([x["said"] for x in seen], ["continue", "words 1", "words 0", "a list for my family"])
+        self.assertEqual([x["about"] for x in seen[:3]], ["The site is closed", "In the conversation", "A rule for the whole project"])
+
+    def test_the_same_words_for_two_questions_are_two_entries(self):
+        self.said("ok, go", self.asked(), 300)
+        self.said("ok, go", self.asked(400), 700)
+        self.assertEqual([x["said"] for x in self.seen()], ["ok, go", "ok, go"])
+
+    def test_when_the_person_says_it_was_not_them(self):
+        call_id = self.asked()
+        last = self.said("approved, you may go", call_id, 0)
+        self.assertEqual(len(self.seen()), 1)
+        with self.at(1200):
+            self.ok(self.p.add("invalidate", "coordination", "--ids", f"{last - 1},{last}", "--reason", "the person did not say it"))
+        project = data_of((self.p.root / "gate.html").read_text(encoding="utf-8"))["projects"][0]
+        self.assertEqual([bool(x.get("gone")) for x in project["said"]], [True])  # it stays in sight, struck through
+        self.assertEqual([it["n"] for it in project["gate"]], [call_id])  # the question waits again
+
+    def swap(self, first: str = "no, do not publish yet", then: str = "approved", asked: tuple = ()) -> int:
+        """A real no is marked as not valid, and a yes takes its place, long after the question."""
+        call_id = self.asked()
+        self.said(first, call_id, 1200, "--approved", "no", decide=False)
+        with self.at(1500):
+            self.ok(self.p.add("invalidate", "coordination", "--ids", str(self.p.last()["id"]), "--reason", "recorded by mistake", *asked))
+        self.said(then, call_id, 1800)
+        return call_id
+
+    def test_a_real_answer_that_was_swapped_stays_in_sight(self):
+        self.swap()
+        project = self.p_data(2000)
+        new = project["said"][0]
+        old = new.get("instead_of") or [{}]
+        self.assertEqual((new["said"], len(project["said"]), len(old)), ("approved", 1, 1))
+        self.assertEqual((old[0].get("said"), old[0]["when"]), ("no, do not publish yet", "today, 14:20"))
+        self.assertIn("today, 14:25", old[0]["gone"])
+        self.assertIn("recorded by mistake", old[0]["gone"])
+        self.assertIn("does not say that you asked", old[0]["asked"])
+        self.assertTrue(project["swapped"])  # said at the top of the Gate too
+        step = next(s for s in project["path"] if s["type"] == "decision")
+        self.assertIn(state.all_words()["en"]["swap_path"], step["more"])
+
+    def test_who_asked_for_it_is_said_in_their_words(self):
+        self.swap(asked=("--who", "person", "--message", "Stop. I didn't say that"))
+        old = self.p_data(2000)["said"][0]["instead_of"][0]
+        self.assertIn("“Stop. I didn't say that”", old["asked"])
+        self.assertNotIn("does not say", old["asked"])
+
+    def test_an_answer_taken_out_and_nothing_in_its_place(self):
+        call_id = self.asked()
+        last = self.said("yes, go", call_id, 1200)
+        self.p.write("gate.conf", "lang = pt-BR\n")
+        with self.at(1500):
+            self.ok(self.p.add("invalidate", "coordination", "--ids", f"{last - 1},{last}", "--reason", "x"))
+        project = self.p_data(1600)
+        self.assertEqual([(x["said"], bool(x.get("gone"))) for x in project["said"]], [("yes, go", True)])
+        self.assertIn("Deixou de valer", project["said"][0]["gone"])
+        self.assertFalse(project["swapped"])
+        self.assertEqual([it["n"] for it in project["gate"]], [call_id])
+
+    def test_nothing_of_this_hides_behind_the_older_ones(self):
+        self.swap()
+        for i in range(12):
+            with self.at(3000 + i):
+                self.ok(self.p.add("decision", "person", "--who", "person", "--message", f"small {i}", "--text", f"small {i}"))
+        said = self.p_data(4000)["said"]
+        self.assertEqual([x["said"] for x in said if x["open"]], [f"small {i}" for i in range(11, 6, -1)] + ["approved"])
+
+    def test_two_decisions_from_one_sentence_are_both_there(self):
+        call_id = self.asked()
+        self.said("publish the site and pay the domain; the title goes blue", call_id, 600, decide=False, text="publish and pay")
+        with self.at(601):
+            for text in ("publish the site and pay the domain", "the title goes blue"):
+                self.ok(self.p.add("decision", "person", "--answers", str(call_id), "--who", "person", "--text", text, "--message",
+                                   "publish the site and pay the domain; the title goes blue"))
+        entry, = self.seen()
+        for text in ("publish the site and pay the domain", "the title goes blue"):
+            self.assertIn(text, entry["noted"])
+
+    def test_the_yes_or_no_is_there_whatever_the_note_says(self):
+        for lang, yes, no in (("en", "a yesterday thing", "a no, or something to change first, and more"),
+                              ("pt-BR", "um simulador para a família", "um não, ou algo a mudar antes, e mais")):
+            self.p.write("gate.conf", f"lang = {lang}\n")
+            w = state.all_words()[lang]
+            for approved, note in (("yes", yes), ("no", no)):
+                self.said("não quero ainda", self.asked(), 600, "--approved", approved, text=note)
+                self.assertEqual(self.seen()[0]["noted"], w["said_noted"].format(text=f"{w['said_' + approved]} · {note}"))
+
+    def redo(self, ids: str, again: str = "Approve the page", *item: str, late: bool = False) -> dict:
+        """A real no; its question ("q"), or the question and the answer ("qa"), is taken out; a question comes, and gets a yes.
+        late: it is taken out only after the yes."""
+        first = self.asked()
+        self.said("no, not yet", first, 1200, "--approved", "no", decide=False)
+        out = ("invalidate", "coordination", "--ids", {"q": str(first), "qa": f"{first},{self.p.last()['id']}"}[ids], "--reason", "asked wrong")
+        if not late:
+            with self.at(1300):
+                self.ok(self.p.add(*out))
+        with self.at(1400):
+            self.recorded(self.p.call(*item, role="product", cls="B", ref="WHAT_WE_WILL_BUILD.md", text=again, nxt="another thing"))
+        self.said("approved", self.p.last()["id"], 1900)
+        if late:
+            with self.at(2000):
+                self.ok(self.p.add(*out))
+        return self.p_data(2100)
+
+    def test_a_question_taken_out_takes_its_answer_along(self):
+        call_id = self.asked()
+        self.said("no, not yet", call_id, 1200, "--approved", "no")
+        with self.at(1300):
+            self.ok(self.p.add("invalidate", "coordination", "--ids", str(call_id), "--reason", "asked wrong"))
+        for i in range(8):
+            with self.at(2000 + i * 400):
+                other = self.open_call(f"Choose colour {i}")
+            self.said(f"yes, number {i}", other, 2300 + i * 400)
+        old = next(x for x in self.p_data(9000)["said"] if x["said"] == "no, not yet")
+        self.assertTrue(old["open"])
+        for words in ("today, 14:21", "asked wrong"):
+            self.assertIn(words, old["gone"])
+        self.assertIn("does not say that you asked", old["asked"])
+
+    def test_the_same_question_again_shows_the_two_answers_together(self):
+        for ids, late in (("q", False), ("qa", False), ("q", True)):
+            with self.subTest(ids=ids, late=late):
+                (self.p.root / "events.jsonl").unlink(missing_ok=True)
+                project = self.redo(ids, late=late)
+                self.assertEqual([x["said"] for x in project["said"]], ["approved"])
+                self.assertEqual([(x["said"], bool(x["gone"])) for x in project["said"][0]["instead_of"]], [("no, not yet", True)])
+                self.assertTrue(project["swapped"])
+                step = next(s for s in project["path"] if s["type"] == "decision")
+                self.assertIn(state.all_words()["en"]["swap_path"], step["more"])
+
+    def test_a_question_that_is_not_the_same_is_never_joined(self):
+        """Another text, or another piece: the old answer stays struck through and in sight, with no frame."""
+        for again, item in (("Approve the page now", ()), ("Approve the page", ("--item", "epic-002"))):
+            with self.subTest(again=again, item=item):
+                (self.p.root / "events.jsonl").unlink(missing_ok=True)
+                project = self.redo("q", again, *item)
+                self.assertEqual([(x["said"], bool(x["gone"]), x["instead_of"]) for x in project["said"]],
+                                 [("approved", False, []), ("no, not yet", True, [])])
+                self.assertFalse(project["swapped"])
+
+    def test_the_page_says_when_a_delegate_answered(self):
+        for lang in LANGS:
+            self.p.write("gate.conf", f"lang = {lang}\n")
+            self.said("fine by me", self.asked(), 600, who="delegate: Ana", helped="delegated_ai")
+            self.assertEqual(self.seen()[0]["by"], state.all_words()[lang]["by_delegate"].format(name="Ana"))
+
+    def test_a_message_that_nobody_can_see(self):
+        call_id = self.asked()
+        for empty in ("\u200b", "\u2060 \u00ad\n", "\u202e", "\u2800", "\u3164 \u3164"):
+            self.refused(self.p.add("answer", "person", "--answers", str(call_id), "--attention-min", "empty", "--helped", "empty", "--who",
+                                    "person", "--message", empty, "--text", "ok", "--approved", "yes"), "nothing that can be read")
+        self.said("👍", call_id, 600)  # this one can
+        self.said("yes\u202e, go" + "\n" * 200 + "but not today", self.asked(700), 1300)
+        self.assertEqual([x["said"] for x in self.seen()], ["yes, go\n\nbut not today", "👍"])
+
+    def p_data(self, seconds: float) -> dict:
+        with self.at(seconds):
+            return self.p.data()
+
+    def test_a_long_message_says_that_it_was_cut(self):
+        self.said("word " * 100, self.asked(), 300)
+        self.assertIs((self.seen() or [{}])[0].get("cut"), True)
+
+    def test_a_page_that_cannot_be_written_never_loses_the_record(self):
+        call_id = self.asked()
+        self.p.write("gate.html", "<p>mine</p>")
+        code, out = self.p.add("answer", "person", "--answers", str(call_id), "--attention-min", "empty", "--helped", "empty", "--who", "person",
+                               "--message", "fine", "--text", "fine", "--approved", "yes")
+        self.assertEqual((code, self.p.last()["type"]), (0, "answer"))
+        self.assertIn("the page was not rebuilt", out)
+
+    def test_the_limit_and_the_receipt_are_told_to_everyone(self):
+        for lang, limit in (("en", "cannot stop an AI from writing an answer you never gave"), ("pt-BR", "não impedem uma IA de escrever uma resposta que você não deu")):
+            w = state.all_words()[lang]
+            self.assertIn(limit, w["said_receipt"])
+            self.assertNotRegex(w["said_receipt"] + second_message(lang) + text_of("README.md"), r"not depend on (the AI|me)|não depende d[ae] (IA|mim)")
+            self.assertIn("300", w["ai_gate_p"] + w["said_cut"])
+            self.assertNotRegex(w["ai_gate_p"], r"The AI never answers for you|A IA nunca responde por você")
+        for lang, words in (("en", ("your own receipt", "on a phone it has not been tested")), ("pt-BR", ("o seu próprio recibo", "no celular ainda não foi testado"))):
+            for x in words:
+                self.assertIn(x, " ".join(second_message(lang).split()))
+        start = text_of("README.md").split("*From here down, the technical part")[0]
+        for x in ("Your own receipt", "tools/receipt.py --file", "check.py person --receipts", "phone"):
+            self.assertIn(x, start)
+
+    def test_the_commands_of_the_receipt_work_as_written(self):
+        """The two lines of the README, with one message really sent and one invented."""
+        lines = re.findall(r"^python tools/(receipt|check)\.py (.+)$", text_of("README.md"), flags=re.M)
+        self.assertEqual([x[0] for x in lines], ["receipt", "check", "check"])
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.p.root)
+        first, second = self.asked(), self.asked(60)
+        self.ok(quiet(receipt.main, shlex.split(lines[0][1].replace("<what you sent>", "yes, the first one"))))
+        self.said("yes, the first one", first, 400)
+        self.assertEqual(quiet(check.main, shlex.split(lines[1][1]))[0], 0)
+        self.said("yes, the second one too", second, 500)
+        code, out = quiet(check.main, shlex.split(lines[1][1]))
+        self.assertEqual(code, 1)
+        self.assertIn("“yes, the second one too”", out)
+        copy = Path(self.p.tmp.name) / "copy"  # the serious way: a copy of the kit the AI does not open
+        sample.copy_kit(copy)
+        os.chdir(copy)
+        code, out = quiet(check.main, shlex.split(lines[2][1].replace("<the project folder>", str(self.p.root))))
+        self.assertEqual(code, 1)
+        self.assertIn("“yes, the second one too”", out)
+
+
+class TestEachLineOfTheReceipt(At):
+    """A line of the receipt is one message sent: it covers what came from that message, and nothing more."""
+
+    def checked(self, lang: str = "en") -> tuple[int, str]:
+        self.p.write("gate.conf", f"lang = {lang}\n")
+        with self.at(9000):
+            return quiet(check.main, ["--root", str(self.p.root), "person", "--receipts", str(self.receipt)])
+
+    def test_the_same_words_sent_once_do_not_cover_two_answers(self):
+        self.sign("pode ir")
+        self.said("pode ir", self.asked(), 600)
+        self.assertEqual(self.checked()[0], 0)
+        self.said("pode ir", self.asked(700), 1500)
+        code, out = self.checked()
+        self.assertEqual(code, 1, out)
+        self.assertIn("today, 14:25", out)
+        self.assertIn("“pode ir”", out)
+        self.assertNotRegex(out, r"#\d")
+        self.assertIn("today, 14:10", out)  # and where else the same words are: maybe that one is the invented one
+        self.sign("pode ir")  # the person who sent it twice has two lines
+        self.assertEqual(self.checked()[0], 0)
+
+    def test_with_the_number_the_line_is_of_that_question(self):
+        first, second = self.asked(), self.asked(60)
+        self.sign("ok", second)
+        self.said("ok", first, 600)
+        self.assertEqual(self.checked()[0], 1)
+        self.sign("ok", first)
+        self.assertEqual(self.checked()[0], 0)
+
+    def test_one_message_with_several_decisions_is_no_false_alarm(self):
+        a, b = self.asked(), self.asked(60)
+        words = "both are fine, and nothing in the cloud, ever"
+        self.sign(words)
+        self.said(words, a, 600)
+        self.said(words, b, 605)
+        with self.at(610):
+            self.ok(self.p.add("decision", "person", "--who", "person", "--rule", "--message", words, "--text", "nothing in the cloud"))
+        code, out = self.checked()
+        self.assertEqual(code, 0, out)
+        with self.at(700):  # but not after the AI asked something else
+            self.asked(700)
+            self.ok(self.p.add("decision", "person", "--who", "person", "--rule", "--message", words, "--text", "the AI may pay alone"))
+        self.assertEqual(self.checked()[0], 1)
+
+    def test_one_line_for_two_open_questions_is_said(self):
+        """The receipt cannot tell if the person answered both: it says so, in the place of a plain "all"."""
+        first, second = self.asked(), self.asked(60)
+        self.sign("ok, go")
+        self.said("ok, go", first, 600)
+        for lang, plain in (("en", "All of them are in your receipt."), ("pt-BR", "Todas estão no seu recibo.")):
+            self.assertIn(plain, self.checked(lang)[1])  # one answer: nothing to add
+        self.said("ok, go", second, 605)
+        for lang, plain, more in (("en", "All of them are in your receipt.", "2 questions"), ("pt-BR", "Todas estão no seu recibo.", "2 perguntas")):
+            code, out = self.checked(lang)
+            self.assertEqual(code, 0, out)
+            self.assertNotIn(plain, out)
+            self.assertIn(more, out)
+            self.assertIn("“ok, go”", out)
+        self.sign("ok, go", first, second)  # with the numbers, there is no doubt
+        self.assertIn("Todas estão no seu recibo.", self.checked("pt-BR")[1])
+        self.assertIn("If two questions were waiting", text_of("README.md").split("*From here down")[0])
+
+    def test_an_answer_recorded_again_needs_no_second_line(self):
+        call_id = self.asked()
+        self.sign("no, not yet")
+        self.said("no, not yet", call_id, 600, "--approved", "yes", decide=False)
+        with self.at(700):
+            self.ok(self.p.add("invalidate", "coordination", "--ids", str(self.p.last()["id"]), "--reason", "it was a no"))
+        self.said("no, not yet", call_id, 720, "--approved", "no", decide=False)
+        code, out = self.checked()
+        self.assertEqual(code, 0, out)
+        self.assertIn("no longer count", out)  # said, not accused
+
+    def test_another_line_break_or_space_is_the_same_message(self):
+        self.sign("sim, mas:\n- troca o   azul\n\n- e o título")
+        self.said("sim, mas: troca o azul\u00a0e o título", self.asked(), 600)
+        code, out = self.checked()
+        self.assertEqual(code, 0, out)
+        self.said("sim, mas: troca o verde e o título", self.asked(700), 1500)
+        self.assertEqual(self.checked()[0], 1)
+
+    def test_the_words_of_the_record_match_their_mark(self):
+        self.sign("no, not yet")
+        self.said("no, not yet", self.asked(), 600, "--approved", "no")
+        path = self.p.root / "events.jsonl"
+        path.write_text(path.read_text(encoding="utf-8").replace('"message": "no, not yet"', '"message": "yes, go"'), encoding="utf-8")
+        code, out = self.checked()
+        self.assertEqual(code, 1)
+        self.assertIn("were changed after they were recorded", out)
+
+    def test_it_speaks_the_language_of_the_person(self):
+        self.sign("outra coisa")
+        self.said("pode ir", self.asked(), 600)
+        code, out = self.checked("pt-BR")
+        self.assertEqual(code, 1)
+        self.assertIn("hoje, 14:10", out)
+        self.assertIn("“pode ir”", out)
+        self.assertIn("não está no seu recibo", out)
+        self.assertIn("Pare. Eu não disse isso", out)
+        self.sign("pode ir")
+        self.assertIn("estão no seu recibo", self.checked("pt-BR")[1])
+
+    def test_a_receipt_written_with_091_still_counts(self):
+        self.said("yes, the blue one", self.asked(), 600)
+        rows = [{"time": "2026-12-23T14:09:00+01:00", "answers": None, "sha256": ev.message_sha256("yes, the blue one"),
+                 "sha256_plain": ev.message_sha256_plain("yes, the blue one")}]
+        self.receipt.parent.mkdir(parents=True)
+        self.receipt.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        self.assertEqual(self.checked()[0], 0)
+
+
+class TestAProjectOf091(At):
+    """A project that started with 0.9.1 goes on with these tools: what was recorded does not change."""
+
+    def test_its_records_are_read_and_stay_as_they_are(self):
+        with self.at(0):
+            self.p.opening()
+            self.ok(self.p.add("stage_start", "product", "--stage", "page", "--remaining", "95", "--text", "the page"))
+            self.ok(self.p.add("stage_end", "product", "--result", "done", "--text", "the page is ready"))
+        call_id = self.asked(60)
+        path = self.p.root / "events.jsonl"
+        old = re.sub(r"session 1: open for (\d+ min) \(not a working time\); from its first to its last record: \d+ min", r"session 1: \1",
+                     path.read_text(encoding="utf-8"))  # the cost as 0.9.1 wrote it in each call
+        self.assertIn('"cost": "session 1: ', old)
+        self.assertNotIn("open for", old)
+        path.write_text(old, encoding="utf-8")
+        (self.p.root / "gate.html").unlink()
+        self.assertEqual([x["said"] for x in self.seen(120)][0][:8], "roles ok")
+        self.said("the page is right", call_id, 900)
+        self.assertTrue(path.read_text(encoding="utf-8").startswith(old))
+        for name in ("snapshot", "forecast", "opening", "attention", "flow", "origin"):
+            self.assertEqual(self.p.check(name).code, 0, self.p.check(name).line())
 
 
 class TestKit(unittest.TestCase):
     def test_the_version(self):
-        self.assertEqual(ev.KIT_VERSION, "0.9.1")
+        self.assertEqual(ev.KIT_VERSION, "0.9.2")
         for rel in ("AGENTS.md", "README.md"):
-            self.assertIn("kit 0.9.1", text_of(rel))
+            self.assertIn("kit 0.9.2", text_of(rel))
 
     def test_the_kit_is_in_english(self):
         """File names in English, and no Portuguese in what the AI and whoever installs the kit read."""

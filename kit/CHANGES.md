@@ -1,3 +1,84 @@
+# From kit 0.9.1 to 0.9.2: say only what is known, and put it in sight
+
+A person from outside tested 0.9.1, with an AI playing both the person and the AI at work. It is a test of the kit, not a person using
+it. It found four things, and we confirmed each one in the code.
+
+Of the four, 0.9.2 fixes three (1, 2 and 3 below) and puts the fourth in sight (4). A kit made of text cannot stop it. Before going out, an
+AI that had not written this version attacked it and found more; what it found is already in the text below.
+
+## What changed, and why
+
+1. **A blank of a template stops the call before it is recorded.** `call.py` used to record the call and only then find the blanks (a
+   `<...>` left in `STATE_NOTES.md`, for example). Now it looks first, in the same files the check looks at and in every text of the call.
+   With a blank, nothing is recorded, there is no message to send, and it says what to fill in. `List<String>`, a tag, an address or an
+   e-mail between `< >`, and what is between backticks in a file, are not blanks. A file that is not saved as UTF-8 (what Windows PowerShell
+   does when nobody says how) stops the call too, by its name and with what to do.
+2. **The summary says only what is known.** "Answered by the person themselves: 1 of 1" was also what it said when the AI had written
+   the answer. Now: "answers marked as the person's own: 1 of 1. It is what the record says: the kit does not see who wrote them". When
+   an answer was recorded less than 2 minutes after its call, the same line says how soon. It is a sign to look at, not a verdict: quick
+   people exist, and their answers count like any other.
+3. **An open session is not work.** "Session 1: 247 min" was a folder left alone. Now it says "open for 247 min (not a working time)"
+   and, apart, the time from the first to the last record.
+4. **What was recorded as said by the person is on their page.** The tools refuse an answer that copies the AI's own text, but accept an
+   invented "I approve, go ahead". Now the Gate has a part, "Recorded as said by you", with the words of each message in the record (the first
+   300 characters), the time, everything the AI noted from it and, when the record came very soon after the question, how soon. Above
+   them, what to do if the person did not say it. The page is rebuilt as soon as a message is recorded, not only at the next call.
+   - **An answer that was taken out stays there,** struck through, with the time, the reason in the record and who asked. When another
+     answer took its place, the two are together, in a frame that asks "is it yours?", and the top of the Gate says so for 7 days. The same when what was taken out is the question, and it came back.
+   - None of these hide behind "show the older ones", and small notes from the conversation do not push the answers away.
+5. **The receipt is told to everyone,** with what it asks for (a terminal) and what it proves. `tools/receipt.py` was only told to whoever
+   leaves an AI answering for them. Now each line covers one message: the same "go ahead" sent once does not cover two answers, and one
+   message with several decisions needs only one line. What does not match is said with the time and the words, as on the page and in its
+   language. Another line break or space is not a difference.
+6. **The texts stopped promising that "the AI never answers for you".** It is a rule for the AI, and nothing here can enforce it.
+7. **The first conversation says that using it on a phone has not been tested yet.**
+8. **Small ones.** A message with nothing that can be read is refused. `verify.py` says "did not run", not "failed", when a case runs out of
+   time, and gives each one 300 seconds, not 120. In Portuguese, the message of a stop had "a a pessoa".
+
+## What this version still does not guarantee
+
+- **An AI can still invent an answer.** The kit puts it in sight, and only if the person looks at the page. What the AI did because of it
+  is already done.
+- **An AI that wanted to hide it could:** the record, the page and the tool that compares are files in the same folder, and it can write in
+  all of them. An event written by hand, with another role or another time, may not appear on the page, or appear wrong, or stop the
+  page from being written. Only a receipt out of the AI's reach, compared with a copy of the kit that is also out of its reach, notices an
+  answer that the person did not send.
+- When a question is taken out and asked again in other words, or about another piece, its old answer stays in sight, struck through, but
+  not in one frame with the new one: the tools join only the same words about the same piece, and never guess.
+- When only the question (or the answer) is taken out, the decision recorded from it still opens work, until it is taken out too. And
+  with the question of a "no" taken out, an earlier yes about the same piece counts again. The page shows what was taken out; the tools
+  do not stop it.
+- The receipt does not know everything. If two questions were open and the person answered one, the same words recorded for both pass,
+  with a note, unless the line has the number of the question. It compares the words, not what the AI noted from them.
+- The record keeps the first 300 characters of each message: what comes after ("but publish nothing") is not on the page, and only the AI
+  says if it was a yes. The page says when a message was cut.
+- A slow invention has no sign of time. A rule, or something settled in the conversation, never has one: there is no question to count
+  from.
+- The Path and the Reports still say "You decided" for every recorded decision. The words are only in the Gate.
+- `AGENTS.md` asks the AI to stop and mark the answer as not valid when the person says "I didn't say that". In three simulated runs, the
+  AI that played the person said it about an answer it had really sent, to see what happens. Two did it all: they took out the answer and
+  what came from it, told what had already been done and asked again. The smallest model took out only the answer, said, wrongly, that it
+  had not recorded it, and did not tell what had already been done.
+- The Windows part was tried only with files made to look like the ones of Windows, on Linux.
+- **With a small model, nothing tells the person that the top of the page is still at "Nothing yet"** after work was handed over. The checks
+  see it, but the AI has to run them.
+- The same sentence of the person appears 2 or 3 times in "Recorded as said by you" when it becomes an answer and rules.
+- A call may say that "go ahead" is enough even when it has a question with no guess to accept.
+- The AI may note as the person's decision more than they said. The page shows their words and the note side by side; only the person can
+  tell the difference.
+- **No person has used 0.9.2 yet.** It has been through three simulated runs, each with a different Claude model as the AI at work and another AI as
+  the person (`runs/README.md`, in the repository). Besides them, it has the kit's own tests, the attack of an AI that did not write it,
+  and a walk through the first conversation, done by the AI that wrote it.
+
+## A project that started with 0.9.1
+
+It goes on: the records do not change, and 0.9.2 reads them as they are. To change the tools, copy over the project the files of the kit
+(`AGENTS.md`, `README.md`, `CHANGES.md`, `gate/`, `measure/`, `roles/`, `templates/`, `tools/`), never the ones of the project. If you
+changed the screens (`tools/page/`) or a role, keep a copy of yours first and make the change again: the page has new words, and an old
+`words.json` does not have them. If a file still has a blank, the next call says which one before it goes out.
+
+---
+
 # From kit 0.9 to 0.9.1: the conversation, and the memory
 
 The first person outside our own runs tried kit 0.9 and got stuck in the first conversation: the AI answered with a block of text and

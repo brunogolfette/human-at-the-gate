@@ -48,7 +48,7 @@ import unicodedata
 from datetime import datetime, timedelta
 from pathlib import Path
 
-KIT_VERSION = "0.9.1"  # the page, the zip and the command line help show it
+KIT_VERSION = "0.9.2"  # the page, the zip and the command line help show it
 EVENTS_FILE = "events.jsonl"
 BASE_FILE = "measure/forecast_base.json"
 TYPES = (
@@ -105,13 +105,27 @@ def find_root(start: Path | None = None) -> Path:
     raise NotRun("no AGENTS.md in this folder nor above it: run from inside the project")
 
 
+def read_text(path: Path, name: str = "") -> str:
+    """A text file of the project. One saved in another way (what Windows PowerShell does when nobody says how) is named, with what
+    to do, in the place of an error that says neither."""
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise NotRun(f"{name or path.name} is not saved as UTF-8, so it cannot be read: save it again as UTF-8 (in Windows PowerShell, add "
+                     "-Encoding utf8 to the command that writes it)") from error
+
+
 def read_events(root: Path) -> tuple[list[dict], list[str]]:
     """Reads events.jsonl. Returns the valid events and the problems (invalid lines)."""
     path = root / EVENTS_FILE
     if not path.is_file():
         return [], []
     events, problems = [], []
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+    try:
+        text = read_text(path)
+    except NotRun as error:
+        return [], [str(error)]
+    for number, line in enumerate(text.splitlines(), start=1):
         if not line.strip():
             continue
         try:
@@ -176,10 +190,35 @@ def message_sha256_plain(text: str) -> str:
     return hashlib.sha256(normalize_plain(text).encode("utf-8")).hexdigest()
 
 
+def message_sha256_words(text: str) -> str:
+    """The words only: the plain form in one line, with one space between words. Another line break or space is the same message."""
+    return hashlib.sha256(" ".join(readable(normalize_plain(text)).split()).encode("utf-8")).hexdigest()
+
+
 def message_fields(text: str) -> dict:
-    """The fields of an outside message in an event: the quote and both sha256 (the exact one and the plain one)."""
+    """The fields of an outside message in an event: the quote and its sha256, in three forms (exact, plain and only the words)."""
     return {"message": quote(text), "message_sha256": message_sha256(text),
-            "message_sha256_plain": message_sha256_plain(text)}
+            "message_sha256_plain": message_sha256_plain(text), "message_sha256_words": message_sha256_words(text)}
+
+
+def was_cut(event: dict) -> bool:
+    """The record keeps only the beginning of a long message."""
+    said = event.get("message") or ""
+    return len(said) >= MAX_TEXT and said.endswith("…")
+
+
+BLANK_LETTERS = "\u2800\u3164"  # they count as a symbol and as a letter, and show nothing
+
+
+def readable(text: str) -> str:
+    """The message as a person can read it: without the characters that show nothing or turn the writing around, and without a
+    wall of empty lines. Only for what is shown and compared: the record keeps what arrived."""
+    text = "".join(c for c in text if c in "\n\u200c\u200d" or (unicodedata.category(c) not in ("Cf", "Cc") and c not in BLANK_LETTERS))
+    return re.sub(r"\n[^\S\n]*(?:\n[^\S\n]*)+", "\n\n", text).strip()
+
+
+def nothing_to_read(text: str) -> bool:
+    return not any(unicodedata.category(c)[0] in "LNPS" and c not in BLANK_LETTERS for c in text)
 
 
 def quote(text: str) -> str:
@@ -316,7 +355,7 @@ def calls_about(events: list[dict], item: str) -> list[dict]:
 def contract_class(root: Path, item: str) -> str | None:
     """The class written in the contract of an epic: A, B or C. None: not written."""
     folder = item_origin(root, item)["folder"]
-    text = (root / folder / "CONTRACT.md").read_text(encoding="utf-8") if folder and item.startswith("epic-") else ""
+    text = read_text(root / folder / "CONTRACT.md", f"{folder}/CONTRACT.md") if folder and item.startswith("epic-") else ""
     found = re.search(r"\*\*Class:\*\*\s*([ABC])\b(?!\s*\|)", text)
     return found.group(1) if found else None
 
@@ -376,8 +415,12 @@ def fast_answers(events: list[dict], limit_min: float = FAST_ANSWER_MIN) -> list
 
 
 def fast_text(seconds: float) -> str:
-    return (f"answered in {seconds:.0f} s" if seconds < 60 else f"answered in {num(seconds / 60)} min") + \
-        ": check who answered"
+    """A sign to look at, never a verdict: quick people exist."""
+    return f"recorded {how_soon(seconds)} after the call: it may be a quick person, or not theirs; ask them"
+
+
+def how_soon(seconds: float) -> str:
+    return f"{seconds:.0f} s" if seconds < 60 else f"{num(seconds / 60)} min"
 
 
 def answer_minutes(events: list[dict]) -> list[float]:
@@ -394,7 +437,8 @@ def answer_minutes(events: list[dict]) -> list[float]:
 
 
 def person_answers(events: list[dict]) -> tuple[int, int]:
-    """(answers given by the person themselves, all answers), without the invalidated ones."""
+    """(answers marked as the person's own, all answers), without the invalidated ones. The mark is what the AI wrote in the
+    record: the kit does not see who typed the message."""
     answers = [e for e in effective(events) if e["type"] == "answer"]
     return sum(1 for e in answers if e.get("who") == "person"), len(answers)
 
@@ -703,7 +747,12 @@ def cost_so_far(events: list[dict], at: datetime | None = None) -> str:
         scope = cur["events"]
         start = parse_time(cur["start"]["time"])
         end = parse_time(cur["end"]["time"]) if cur["end"] else max(at, parse_time(cur["events"][-1]["time"]))
-        parts.append(f"session {len(sess)}: {(end - start).total_seconds() / 60:.0f} min")
+        minutes = f"{(end - start).total_seconds() / 60:.0f} min"
+        if cur["end"]:
+            parts.append(f"session {len(sess)}: closed, {minutes} from start to end")
+        else:  # nobody closed it: the clock goes on even when the folder is left alone
+            busy = (parse_time(cur["events"][-1]["time"]) - start).total_seconds() / 60
+            parts.append(f"session {len(sess)}: open for {minutes} (not a working time); from its first to its last record: {busy:.0f} min")
     found = readings(scope)
     if found:
         first, last = found[0], found[-1]
@@ -757,7 +806,7 @@ def item_origin(root: Path, item: str) -> dict:
     found = sorted(base.glob(f"{number}*")) if base.is_dir() else []
     if not found or not (found[0] / main_file).is_file():
         return {"folder": None, "initiative": None, "decision": None}
-    text = (found[0] / main_file).read_text(encoding="utf-8")
+    text = read_text(found[0] / main_file, f"{folder}/{found[0].name}/{main_file}")
     ini = re.search(r"\*\*Initiative:\*\*\s*(INI-\d{2})", text)
     dec = re.search(r"\*\*Origin decision:\*\*\s*event\s*(\d+)", text)
     return {"folder": found[0].relative_to(root).as_posix(),
@@ -773,6 +822,8 @@ def read_message(value: str | None) -> str | None:
     norm = normalize_message(text)
     if not norm:
         raise NotRun("--message is empty: copy the message of whoever answered, as it arrived")
+    if nothing_to_read(norm):
+        raise NotRun("--message has nothing that can be read: copy the message of whoever answered, as it arrived")
     if len(norm) > MAX_MESSAGE:
         raise NotRun(f"--message has {len(norm)} characters; the most is {MAX_MESSAGE}")
     return text
@@ -827,10 +878,20 @@ def build_event(args: argparse.Namespace, events: list[dict], root: Path) -> dic
             raise NotRun(f"this is your own text, not the person's: --message is equal to {origin}")
         event["who"] = who
         event.update(fields)
+    elif kind == "invalidate" and (message is not None or args.who):  # who asked for it, in their words: the page shows it
+        if message is None or not WHO_RE.match((args.who or "").strip()):
+            raise NotRun("in invalidate, --who and --message go together: who asked for it (person, or \"delegate: <name>\") and their "
+                         "message, copied as it arrived. If nobody asked, leave both out: the page says so")
+        fields = message_fields(message)
+        origin = echo_of(echo_sources(events, None, session_of(events, events[-1]["id"]) if events else []), fields)
+        if origin:
+            raise NotRun(f"this is your own text, not the person's: --message is equal to {origin}")
+        event["who"] = args.who.strip()
+        event.update(fields)
     elif message is not None and kind != "session_start":
-        raise NotRun("--message only goes in an event of the person (--role person) and in session_start")
+        raise NotRun("--message only goes in an event of the person (--role person), in session_start and in invalidate")
     elif args.who and kind != "session_start":
-        raise NotRun("--who only goes in an event of the person and in session_start")
+        raise NotRun("--who only goes in an event of the person, in session_start and in invalidate")
 
     reading_types = ("session_start", "session_end", "stage_start", "stage_end", "answer")
     if args.remaining is not None and kind not in reading_types:
@@ -887,8 +948,8 @@ def build_event(args: argparse.Namespace, events: list[dict], root: Path) -> dic
             raise NotRun("--approved takes yes or no")
         before = answers_of(events, args.answers)
         if before:
-            raise NotRun(f"call #{args.answers} already has an answer (#{before[0]['id']}). If it was recorded wrong, invalidate it; if "
-                         "they changed their mind, call again")
+            raise NotRun(f"call #{args.answers} already has an answer (#{before[0]['id']}). If it was recorded wrong, invalidate it (the "
+                         "person sees both on the page, with your reason); if they changed their mind, call again")
         if not said and needs_yes(call):
             raise NotRun("say what the answer was. --approved yes: what the call asks for may happen now. --approved no: not now, not "
                          "like this, or something changes first (choosing to wait is a no). A question of theirs is not an answer: "
@@ -1173,7 +1234,11 @@ def reading_list(root: Path) -> list[str]:
         path = root / name
         if not path.is_file():
             continue
-        text, what = path.read_text(encoding="utf-8"), name
+        try:
+            text, what = read_text(path), name
+        except NotRun as error:
+            lines.append(f"  {error}")
+            continue
         if name == "JOURNAL.md":  # the newest entry is on top
             entries = re.split(r"^## ", text, flags=re.M)
             if len(entries) < 2:
@@ -1218,10 +1283,28 @@ def summary(root: Path, events: list[dict]) -> list[str]:
         lines.append("environment: not checked yet (it comes at the opening, before the page)")
     own, total = person_answers(events)
     if total:
-        lines.append(f"answered by the person themselves: {own} of {total} (the others, by a delegate)")
+        line = f"answers marked as the person's own: {own} of {total}"
+        if own < total:
+            line += f" (the other {total - own}, as a delegate's)"
+        line += ". It is what the record says: the kit does not see who wrote them"
+        soon = fast_answers(events)
+        if soon:
+            line += (f". {len(soon)} of the {total} recorded less than {num(FAST_ANSWER_MIN)} min after the call (the fastest: "
+                     f"{how_soon(min(s for _, _, s in soon))}): a sign to look at, not a proof")
+        lines.append(line)
     lines.append("cost so far: " + cost_so_far(events))
     lines.append("budget: " + check_budget(events)[1])
     return lines
+
+
+def rebuild_page(root: Path) -> None:
+    """After an event marked as the person's (or its invalidation), the page is written again at once: what was recorded as said
+    by them is in front of them, whatever the AI does next. A page that cannot be written never undoes the record."""
+    import gate  # noqa: E402  (gate imports this file)
+    try:
+        gate.refresh(root)
+    except Exception as error:  # noqa: BLE001  (the event is already recorded)
+        print(f"the event is recorded, but the page was not rebuilt ({error}): fix it and run python tools/gate.py")
 
 
 def make_parser() -> argparse.ArgumentParser:
@@ -1232,14 +1315,14 @@ def make_parser() -> argparse.ArgumentParser:
     add.add_argument("--type", required=True, choices=TYPES)
     add.add_argument("--role", required=True, choices=ROLES)
     add.add_argument("--text", help=f"short: up to {MAX_TEXT} characters (required; in invalidate, --reason is enough)")
-    add.add_argument("--message", help="event of the person and session_start: the outside message, copied as it arrived "
+    add.add_argument("--message", help="event of the person, session_start and invalidate: the outside message, copied as it arrived "
                                        "(\"-\" reads it from standard input)")
     add.add_argument("--who", help="event of the person: person, or \"delegate: <name>\"")
     add.add_argument("--no-message", help="session_start: why there is no message (a scheduled task, ...)")
     add.add_argument("--waiting", action="store_true",
                      help="session_end: closes with a call open, waiting for the answer from outside")
     add.add_argument("--ids", help="invalidate: the marked ids, separated by commas")
-    add.add_argument("--reason", help="invalidate: why the events do not count")
+    add.add_argument("--reason", help="invalidate: why the events do not count, in the person's language: they read it on the page")
     add.add_argument("--item", help="project, epic-NNN or spike-NNN")
     add.add_argument("--ref", help="the file that proves it (path from the project folder)")
     add.add_argument("--stage", help="stage_start: " + ", ".join(STAGES))
@@ -1320,6 +1403,8 @@ def main(argv: list[str] | None = None) -> int:
             for note in NOTES:
                 print(note)
             NOTES.clear()
+            if event["role"] == "person" or event["type"] == "invalidate":
+                rebuild_page(root)
             return 0
         if args.cmd == "summary":
             if not events:
