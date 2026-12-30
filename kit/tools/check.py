@@ -11,7 +11,7 @@ All together: 1 if any failed; else 2 if any did not run; else 0.
 |---|---|
 | snapshot  | a call recorded without the whole snapshot (now, next gate, cost, then, forecast) or without the page |
 | forecast  | a stage started with no forecast and base (or no reason for having none); a stage ended without forecast, actual and difference |
-| opening   | more than one call before the first work starts; a blank of a template left empty (<...>, HH:MM, XX%) in a project file; a session with calls whose session_start has neither the message that opened it nor the reason |
+| opening   | more than one call before the first work starts; a blank of a template left empty (<...>, HH:MM, XX%) in a project file (tools/call.py looks for it before it records anything; what is between backticks is not a blank); a session with calls whose session_start has neither the message that opened it nor the reason |
 | attention | an answer without attention_min or helped (empty on purpose is fine); a decision on a call with no answer before it; a delivery that went in with no yes about it |
 | flow      | a coordination stage that is neither opening nor closing; work started with no plan reading; STATE.md longer than one screen, or without its lines; a spike without "worth it?"; the page before the environment; an epic started with an "unknown"; an "unknown" settled with no decision of the person |
 | origin    | an initiative, an epic or a spike without the person's decision it came from; a role without its 4 answers |
@@ -41,7 +41,6 @@ ROLE_SECTIONS = ("The question it answers", "What it delivers", "Who it hands to
 PROJECT_FILES = ("STATE.md", "STATE_NOTES.md", "OPENING.md", "WHAT_WE_WILL_BUILD.md")
 PLACEHOLDER = re.compile(r"<[^<>\n]{1,80}>|\bHH:MM\b|\bXX%|\bYYYY-MM-DD\b|\bNNN\b")
 RECEIPTS_ENV = "HATG_RECEIPTS"
-PLAIN = "plain:"  # the key of the plain form in the receipt dictionary
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -68,40 +67,107 @@ class ReceiptError(Exception):
     """The receipt could not be read (the check exits 2)."""
 
 
-def load_receipts(root: Path, path: str | Path) -> dict[str, set]:
-    """The receipt of whoever keeps the gate: {sha256: {ids of the calls the message answered (None = not said)}}. The
-    sha256 of the plain form goes into the same dictionary, with the key "plain:<sha>"."""
+def load_receipts(root: Path, path: str | Path) -> list[dict]:
+    """The receipt of whoever keeps the gate, one item per line: {"shas": its sha256 in each form, "answers": the call it is about
+    (None: not said)}."""
     file, root = Path(path).expanduser().resolve(), root.resolve()  # both, or Windows compares two spellings of one folder
     if file == root or root in file.parents:
         raise ReceiptError(f"the receipt is inside the project ({file.name}): it lives with whoever keeps the gate, "
                            "outside the folder the agent writes to")
     if not file.is_file():
         raise ReceiptError(f"the receipt does not exist: {file}")
-    out: dict[str, set] = {}
-    for number, line in enumerate(file.read_text(encoding="utf-8").splitlines(), start=1):
+    out: list[dict] = []
+    for number, line in enumerate(ev.read_text(file).splitlines(), start=1):
         if not line.strip():
             continue
         try:
             row = json.loads(line)
-            sha = row["sha256"]
-            if not isinstance(sha, str) or not SHA_RE.match(sha):
-                raise ValueError(sha)
+            shas = {form: row[key] for form, key in (("exact", "sha256"), ("plain", "sha256_plain"), ("words", "sha256_words"))
+                    if row.get(key) is not None or key == "sha256"}
+            if not all(isinstance(x, str) and SHA_RE.match(x) for x in shas.values()):
+                raise ValueError(shas)
             ref = row.get("answers")
             if ref is not None and not isinstance(ref, int):
                 raise ValueError(ref)
-            plain = row.get("sha256_plain")
-            if plain is not None and (not isinstance(plain, str) or not SHA_RE.match(plain)):
-                raise ValueError(plain)
-        except (ValueError, KeyError, TypeError) as error:
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
             raise ReceiptError(f"line {number} of the receipt is invalid") from error
-        out.setdefault(sha, set()).add(ref)
-        if plain:
-            out.setdefault(PLAIN + plain, set()).add(ref)
+        out.append({"shas": shas, "answers": ref})
     return out
 
 
-def person_problems(events: list[dict], receipts: dict[str, set] | None) -> dict[int, str]:
-    """{id: the problem} of each event of the person (not invalidated) that fails the `person` check."""
+def shas_of(event: dict) -> dict[str, str]:
+    """The sha256 of the message of an event, in each form. A record older than 0.9.2 has no "words": it comes from the quote, when
+    the quote is the whole message."""
+    out = {form: event[key] for form, key in (("exact", "message_sha256"), ("plain", "message_sha256_plain"), ("words", "message_sha256_words"))
+           if event.get(key)}
+    if "words" not in out and event.get("message") and not ev.was_cut(event):
+        out["words"] = ev.message_sha256_words(event["message"])
+    return out
+
+
+def same_message(a: dict[str, str], b: dict[str, str]) -> bool:
+    return any(a[form] == b[form] for form in a if form in b)
+
+
+def messages_recorded(events: list[dict], skip: set[int]) -> list[list[dict]]:
+    """The events of the person, joined by the message they came from. One message may answer several questions and carry several
+    decisions, recorded one after the other. After a new call, or another message, the same words are a new message."""
+    out: list[list[dict]] = []
+    current: list[dict] | None = None
+    for e in events:
+        if e["type"] in ("call", "session_start"):
+            current = None
+        elif e.get("role") == "person" and e["id"] not in skip:
+            if current is None or not same_message(shas_of(current[0]), shas_of(e)):
+                current = []
+                out.append(current)
+            current.append(e)
+    return out
+
+
+def receipt_problems(events: list[dict], receipts: list[dict], skip: set[int]) -> dict[int, tuple]:
+    """{id: (what is wrong, how many lines of the receipt have these words, the other records of the same words)}. Each line of the
+    receipt covers one message. A line with a number is only of that question."""
+    groups, used = messages_recorded(events, skip), set()
+    lines_of = [[i for i, line in enumerate(receipts) if same_message(line["shas"], shas_of(g[0]))] for g in groups]
+    left: list[tuple[int, list[dict]]] = []
+    for n, group in enumerate(groups):  # first the lines with a number: they can only be of one question
+        numbered = {receipts[i]["answers"]: i for i in lines_of[n] if receipts[i]["answers"] is not None}
+        calls = {e["answers"] for e in group if e.get("answers") is not None}
+        used |= {numbered[c] for c in calls if c in numbered}
+        missing = [e for e in group if e.get("answers") is not None and e["answers"] not in numbered]
+        if missing or not calls:
+            left.append((n, missing or group))
+    out: dict[int, tuple] = {}
+    for n, missing in left:
+        free = [i for i in lines_of[n] if i not in used and (receipts[i]["answers"] is None or not missing[0].get("answers"))]
+        if free:
+            used.add(free[0])
+            continue
+        others = [g[0] for m, g in enumerate(groups) if m != n and same_message(shas_of(g[0]), shas_of(groups[n][0]))]
+        count = sum(1 for i in lines_of[n] if receipts[i]["answers"] is None)
+        kind = "not_in" if not lines_of[n] else "again" if others and count else "other"
+        for e in missing:
+            out[e["id"]] = (kind, count, others)
+    return out
+
+
+def several_questions(events: list[dict], receipts: list[dict], skip: set[int]) -> list[list[dict]]:
+    """The messages recorded as the answer to more than one question with no number in the receipt: it cannot tell if the person
+    answered them all."""
+    out = []
+    for group in messages_recorded(events, skip):
+        numbered = {line["answers"] for line in receipts if same_message(line["shas"], shas_of(group[0]))}
+        calls = {e["answers"] for e in group if e.get("answers") is not None}
+        if len(calls) > 1 and calls - numbered:
+            out.append(group)
+    return out
+
+
+def person_problems(root: Path, events: list[dict], receipts: list[dict] | None) -> dict[int, str]:
+    """{id: the problem} of each event of the person (not invalidated) that fails the `person` check. What does not match the
+    receipt is said as the person sees it on the page: the time, the question and the words, in their language."""
+    import state  # noqa: E402  (state imports this file)
     out: dict[int, str] = {}
     bad = ev.invalidated(events)
     ids = ev.by_id(events)
@@ -109,8 +175,7 @@ def person_problems(events: list[dict], receipts: dict[str, set] | None) -> dict
         if e.get("role") != "person" or e["id"] in bad:
             continue
         name = f"#{e['id']} ({e['type']})"
-        sha = e.get("message_sha256")
-        if not sha:
+        if not e.get("message_sha256"):
             out[e["id"]] = f"{name} has no message from outside (message_sha256)"
             continue
         if not ev.WHO_RE.match(str(e.get("who") or "")):
@@ -122,17 +187,11 @@ def person_problems(events: list[dict], receipts: dict[str, set] | None) -> dict
         origin = ev.echo_of(ev.echo_sources(events, call, before), e)
         if origin:
             out[e["id"]] = f"{name} is an echo: the message is {origin}"
-            continue
-        if receipts is not None:
-            refs = receipts.get(sha)
-            plain = e.get("message_sha256_plain")
-            if plain and PLAIN + plain in receipts:  # an editor changed the lists on the way
-                refs = (refs or set()) | receipts[PLAIN + plain]
-            if refs is None:
-                out[e["id"]] = f"{name} has a message that is not in the outside receipt"
-            elif e.get("answers") is not None and None not in refs and e["answers"] not in refs:
-                out[e["id"]] = (f"{name}: in the receipt, this message answers "
-                                + ", ".join(f"#{r}" for r in sorted(refs)) + f", not #{e['answers']}")
+        elif e.get("message") and not ev.was_cut(e) and ev.message_sha256(e["message"]) != e["message_sha256"]:
+            out[e["id"]] = state.receipt_sentence(root, events, e, "changed")
+    if receipts is not None:
+        for i, (kind, count, others) in receipt_problems(events, receipts, {*bad, *out}).items():
+            out[i] = state.receipt_sentence(root, events, ids[i], kind, count, others)
     return out
 
 
@@ -142,6 +201,49 @@ def receipts_path(explicit: str | None = None) -> str | None:
 
 def strip_comments(text: str) -> str:
     return re.sub(r"<!--.*?-->", "", text, flags=re.S)
+
+
+# What is between < > and is not a blank of a template: a type in code (List<String>), an address, an e-mail, a tag
+NOT_A_BLANK = re.compile(
+    r"(?<=\w)<[^<>\n]{1,80}>|<[a-z][a-z0-9+.-]*:[^<>\n]+>|<[^<>\s@]+@[^<>\s@]+>|<[/!][^<>\n]*>|"
+    r"<(?:a|b|body|br|button|div|em|footer|form|h[1-6]|header|hr|html|i|img|input|li|nav|ol|p|pre|script|section|span|strong|style|svg|table|"
+    r"tbody|td|textarea|th|thead|tr|u|ul|video)(?:\s+[\w:-]+=(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s<>]+))*\s*/?>", flags=re.I)
+BLANK = re.compile(r"<[^<>\s][^<>\n]{0,78}>|\bXX%")
+# "stop at HH:MM" is a blank; "the hour goes as HH:MM" is a sentence. In the first message, it is always the blank
+HOUR = re.compile(r"\bHH:MM\b")
+HOUR_BLANK = re.compile(r"\b(?:until|till|at|by|from|às|das|até|até as|até às)\s+(HH:MM)\b", flags=re.I)
+
+
+def blanks_in(text: str, hour: bool = False) -> list[str]:
+    """The blanks of a template still in a text. What is between backticks is the project's own (`<table>`), not a blank.
+    hour=True: HH:MM is a blank wherever it is."""
+    text = NOT_A_BLANK.sub(" ", re.sub(r"`[^`\n]+`", "", text))
+    return sorted({*BLANK.findall(text), *(HOUR if hour else HOUR_BLANK).findall(text)})
+
+
+def file_blanks(root: Path) -> list[str]:
+    """The project files that still have a blank of the template: one sentence per file."""
+    paths = [root / name for name in PROJECT_FILES]
+    if (root / "decisions").is_dir():
+        paths += sorted((root / "decisions").glob("*.md"))
+    out = []
+    if (root / "gate.conf").is_file():
+        paths.append(root / "gate.conf")  # only to say it cannot be read: without it the page changes language with no word
+    for path in paths:
+        if not path.is_file():
+            continue
+        name, first = path.relative_to(root).as_posix(), path.name == "OPENING.md"
+        try:
+            text = strip_comments(ev.read_text(path, name))
+        except ev.NotRun as error:
+            out.append(str(error))
+            continue
+        text = text if first else re.sub(r"^(```|~~~).*?^\1", "", text, flags=re.S | re.M)
+        found = [] if name == "gate.conf" else blanks_in(text, hour=first)
+        if found:
+            more = f" and {len(found) - 4} more" if len(found) > 4 else ""
+            out.append(f"{name} still has a blank of the template: " + ", ".join(found[:4]) + more)
+    return out
 
 
 def check_snapshot(root: Path, events: list[dict]) -> Result:
@@ -193,20 +295,9 @@ def check_opening(root: Path, events: list[dict]) -> Result:
     if len(before) > 1:
         res.problems.append(f"{len(before)} calls before the first work starts (the opening is one call): "
                             + ", ".join(f"#{c['id']}" for c in before))
-    paths = [root / name for name in PROJECT_FILES]
-    if (root / "decisions").is_dir():
-        paths += sorted((root / "decisions").glob("*.md"))
-    for path in paths:
-        if not path.is_file():
-            continue
-        text = strip_comments(path.read_text(encoding="utf-8"))
-        text = re.sub(r"```.*?```", "", text, flags=re.S) if path.name != "OPENING.md" else text
-        found = sorted(set(PLACEHOLDER.findall(text)))
-        if found:
-            res.problems.append(f"{path.relative_to(root).as_posix()} still has a blank of the template: "
-                                + ", ".join(found[:4]))
+    res.problems += file_blanks(root)
     for e in events:
-        found = PLACEHOLDER.findall(e.get("text") or "")
+        found = blanks_in(e.get("text") or "")
         if found:
             res.problems.append(f"event #{e['id']} still has a blank of the template: {found[0]}")
     for n, s in enumerate(ev.sessions(events), start=1):
@@ -290,7 +381,7 @@ def check_flow(root: Path, events: list[dict]) -> Result:
                                     f"{', '.join(unknown)} in environment #{seen_env['id']} (a spike comes first)")
     state = root / "STATE.md"
     if state.is_file():
-        text = strip_comments(state.read_text(encoding="utf-8"))
+        text = strip_comments(ev.read_text(state))
         lines = [line for line in text.splitlines() if line.strip()]
         words = len(text.split())
         missing = [f for f in STATE_FIELDS if not re.search(rf"^- \*{{0,2}}{f}\*{{0,2}}:", text, flags=re.M)]
@@ -310,11 +401,11 @@ def check_flow(root: Path, events: list[dict]) -> Result:
     return res
 
 
-def check_origin(root: Path, events: list[dict], receipts: dict[str, set] | None = None) -> Result:
+def check_origin(root: Path, events: list[dict], receipts: list[dict] | None = None) -> Result:
     res = Result("origin")
     ids = ev.by_id(events)
     bad = ev.invalidated(events)
-    rejected = person_problems(events, receipts)
+    rejected = person_problems(root, events, receipts)
 
     def is_person_decision(i: int | None) -> bool:
         d = ids.get(i) if i is not None else None
@@ -361,7 +452,7 @@ def check_origin(root: Path, events: list[dict], receipts: dict[str, set] | None
         for path in sorted(roles.glob("*.md")):
             if path.name.startswith("_"):
                 continue
-            text = strip_comments(path.read_text(encoding="utf-8"))
+            text = strip_comments(ev.read_text(path, f"roles/{path.name}"))
             for section in ROLE_SECTIONS:
                 m = re.search(r"^## " + re.escape(section) + r"\s*\n(.*?)(?=^## |\Z)", text, flags=re.M | re.S)
                 if not m or not m.group(1).strip() or PLACEHOLDER.search(m.group(1)):
@@ -374,13 +465,13 @@ def check_origin(root: Path, events: list[dict], receipts: dict[str, set] | None
 NO_RECEIPT = "the outside receipt was not checked"
 
 
-def check_person(root: Path, events: list[dict], receipts: dict[str, set] | None = None,
+def check_person(root: Path, events: list[dict], receipts: list[dict] | None = None,
                  receipt_error: str | None = None) -> Result:
     res = Result("person")
     person = [e for e in events if e.get("role") == "person"]
     bad = ev.invalidated(events)
-    found = person_problems(events, receipts)
-    res.problems.extend(found[i] for i in sorted(found))
+    found = person_problems(root, events, receipts)
+    res.problems.extend(dict.fromkeys(found[i] for i in sorted(found)))  # an answer and its decision are one message
     for answer, call, seconds in ev.fast_answers(events):
         res.alerts.append(f"alert: #{answer['id']} answers #{call['id']}: {ev.fast_text(seconds)}")
     gone = sorted(i for i in bad if any(e["id"] == i for e in person))
@@ -390,7 +481,7 @@ def check_person(root: Path, events: list[dict], receipts: dict[str, set] | None
         if receipt_error:
             res.not_run = f"{NO_RECEIPT}: {receipt_error}"
         elif receipts is None:
-            res.not_run = (f"{NO_RECEIPT} ({len(person)} events of the person with the message quoted): whoever keeps the "
+            res.not_run = (f"{NO_RECEIPT} ({len(person)} events marked as the person's, each with its message): whoever keeps the "
                            f"gate runs this check with their receipt ({RECEIPTS_ENV}=<file> or --receipts)")
         else:
             res.notes.insert(0, f"{len(person) - len(gone)} events of the person, all in the outside receipt")
@@ -410,7 +501,7 @@ def run(root: Path, names: list[str] | None = None, receipts: str | Path | None 
     if path and ("person" in names or "origin" in names):
         try:
             receipt_data = load_receipts(root, path)
-        except (ReceiptError, OSError, UnicodeDecodeError) as error:
+        except (ReceiptError, ev.NotRun, OSError) as error:
             receipt_error = str(error)
     results = []
     for name in names:
@@ -425,7 +516,7 @@ def run(root: Path, names: list[str] | None = None, receipts: str | Path | None 
                     res = check_origin(root, events, receipt_data)
                 else:
                     res = CHECKS[name](root, events)
-            except (OSError, UnicodeDecodeError, KeyError, TypeError, ValueError) as error:
+            except (OSError, UnicodeDecodeError, KeyError, TypeError, ValueError, ev.NotRun) as error:
                 res = Result(name)
                 res.not_run = f"could not read: {error}"
         results.append(res)
@@ -479,6 +570,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"did not run: {error}")
         return 2
     results = run(root, argv or None, options.get("--receipts"))
+    if argv == ["person"] and receipts_path(options.get("--receipts")) and results[0].code != 2:  # a person runs this: in their words
+        import state  # noqa: E402
+        events = ev.read_events(root)[0]
+        lines = load_receipts(root, receipts_path(options.get("--receipts")))
+        found = person_problems(root, events, lines)
+        several = several_questions(events, lines, {*ev.invalidated(events), *found})
+        print(state.receipt_report(root, events, results[0].problems, several))
+        print(f"person: {'FAILED' if results[0].code else 'passed'}")
+        return results[0].code
     for r in results:
         print(r.line())
     code = overall(results)

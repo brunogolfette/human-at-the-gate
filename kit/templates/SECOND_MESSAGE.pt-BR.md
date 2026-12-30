@@ -18,6 +18,8 @@ Antes de escrever a página para você aprovar, me ajuda com isto:
 
 Se os meus palpites estiverem bons, diga só "pode ir".
 
-Dá para acompanhar tudo na [sua página](<link>). No alto está o objetivo. O **Percurso** mostra o que já foi feito e o que vem. No
-**Gate** esperam as decisões que são suas. É só um ponto de partida: se preferir ver de outro jeito, me diga e eu mudo.
+Dá para acompanhar tudo na [sua página](<link>), no computador: no celular ainda não foi testado. No alto está o objetivo. O
+**Percurso** mostra o que já foi feito e o que vem. No **Gate** esperam as decisões que são suas, e lá você vê o que eu registrei como
+dito por você: se não foi você, me diga. Se você usa o terminal, dá também para guardar o seu próprio recibo do que manda (me pergunte
+como). A página é só um ponto de partida: se preferir ver de outro jeito, me diga e eu mudo.
 ```

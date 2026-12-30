@@ -8,7 +8,8 @@ The page is one file. It opens with a double click, with no internet. From top t
 
 - Path: the road of the project, newest on top (what comes next, what waits, where the AI is, what got done, what was
   decided, the request), with the plan at a glance and the person's attention on the side;
-- Gate: what waits for the person, one card per open call, with the question and the place to answer together;
+- Gate: what waits for the person, one card per open call, with the question and the place to answer together; and what was
+  recorded as said by them, word for word, with the time;
 - Your AI: who does what, what the AI does alone and what waits for the person, the cost so far, and how to change
   these screens;
 - Reports: what got ready, the decisions, the cost and, closed, the part for whoever looks after the method;
@@ -164,6 +165,8 @@ def milestones(root: Path, w: dict, events: list[dict], fields: dict, items: lis
                 "text": state.say(w, "you_decided", text=d["answer"]), "more": d["question"]}
         if d["delegate"]:
             step["more"] += " · " + state.say(w, "by_delegate", name=d["delegate"])
+        if d["swapped"]:
+            step["more"] += " · " + w["swap_path"]
         if (d["ref"] or "").endswith(".md") and state.doc_title(root, d["ref"]):
             step["links"] = [{"text": state.doc_title(root, d["ref"]), "href": links.href(d["ref"])}]
         past.append((d["time"], d["id"], step))
@@ -242,7 +245,7 @@ def method_part(root: Path, w: dict, events: list[dict], results: list, findings
             rows.append([f"#{c['id']}", ev.short_time(c["time"]), str(c.get("call_kind")), str(c.get("class")), c["text"],
                          wait, said, str((a or {}).get("who") or "—"), str(c.get("ref") or "—")])
         out.append({"title": w["m_calls"], "head": ["call", "time", "kind", "class", "text", "waited", "attention said",
-                                                    "who answered", "proof"], "rows": rows})
+                                                    "marked as from", "proof"], "rows": rows})
     ends = [e for e in events if e["type"] == "stage_end"]
     if ends:
         rows = []
@@ -281,6 +284,8 @@ def project_data(root: Path, w: dict, events: list[dict], results: list, links: 
         tasks.append({"name": row["name"], "step": step or 0,
                       "step_name": state.say(w, "ai_tasks_step", n=step, name=w[f"degree_{step}"]) if step
                       else w["degree_none"], "missing": row["missing"], "you": row["you"]})
+    said = state.recorded_as_said(root, w, events, at)
+    swapped = bool(said and said[0].pop("swapped", False))
     decided = []
     for d in reversed(state.decisions(root, events)):
         entry = {"date": state.day(w, d["time"], at, today=False), "text": w["first_talk"] if d["opening"] else d["question"],
@@ -300,6 +305,7 @@ def project_data(root: Path, w: dict, events: list[dict], results: list, links: 
         "attention": state.attention_sentence(w, events, at),
         "path": milestones(root, w, events, fields, items, stops, links, at),
         "stops": stops, "gate": items,
+        "said": said, "swapped": swapped,
         "rules": [state.person_clean(e["text"], root) for e in ev.rules(events)],
         # only when nothing waits: the next time is never something that is already on the page
         "again": state.person_clean(fields.get("Next gate", ""), root) if not waiting else "",

@@ -17,9 +17,16 @@ K15	3 Brazilian Portuguese	JSON tools/page/words.json pt-BR.tab_path	value=Percu
 K16	3 the project chooses	FILE templates/gate.conf	contains=lang = en; contains=pt-BR
 K17	4 the awakening	RUN python tools/run_tests.py TestAwakening	exit=0; stdout_contains=passed
 K18	4 the state, in the words of the owner	FILE tools/page/words.json	contains=The minimum you need to know now to decide the next step, without rereading everything
-K19	4 a starting point	FILE templates/SECOND_MESSAGE.md	contains=It is only a starting point
+K19	4 a starting point	FILE templates/SECOND_MESSAGE.md	contains=The page is only a starting point
 K20	5 the fixed question	FILE roles/coordination.md	contains=is the person using well the screens I give them?; contains=Changing the screen approves nothing in the project
 K21	5 the credit	FILE roles/coordination.md	contains=Augmenting Human Intellect: A Conceptual Framework; contains=October 1962; contains=to verify
 K22	7 what changed	FILE CHANGES.md	exists=yes; contains=From kit 0.8 to 0.9
 K23	the tests of 0.8, adapted, and the new ones	RUN python tools/run_tests.py	exit=0; stdout_contains=passed
 K24	the page of a new project	RUN python tools/tests/first_page.py	exit=0; stdout_contains=page written
+K25	0.9.2 a blank stops the call before the record	RUN python tools/run_tests.py TestBlanksBeforeTheRecord	exit=0; stdout_contains=passed
+K26	0.9.2 only what is known about who answered	RUN python tools/run_tests.py TestOnlyWhatIsKnown	exit=0; stdout_contains=passed
+K27	0.9.2 the clock of an open session	RUN python tools/run_tests.py TestTheClockOfASession	exit=0; stdout_contains=passed
+K28	0.9.2 what was recorded as said, in sight	RUN python tools/run_tests.py TestWhatWasRecordedAsSaid	exit=0; stdout_contains=passed
+K29	0.9.2 a project started with 0.9.1 goes on	RUN python tools/run_tests.py TestAProjectOf091	exit=0; stdout_contains=passed
+K31	0.9.2 each line of the receipt is one message	RUN python tools/run_tests.py TestEachLineOfTheReceipt	exit=0; stdout_contains=passed
+K30	0.9.2 the receipt and the phone, at the start	FILE README.md	contains=Your own receipt (optional, for who uses a terminal); contains=Using it on a phone has not been tested yet

@@ -153,6 +153,16 @@ th{background:var(--card2)}
 .list{margin:0;padding-left:20px}
 .list li{margin:7px 0}
 .list .soft{display:block;font-size:15.5px}
+.said-l{list-style:none;margin:12px 0 0;padding:0}
+.said-l>li{border-top:1px solid var(--line);padding:11px 0}
+.said-l q{display:block;margin:4px 0;font-size:18px;font-weight:650;white-space:pre-line;quotes:"“" "”"}
+.said-l .soft{font-size:15.5px}
+.not-me{margin:12px 0}
+.said-l>.swap{border:2px solid var(--amber);border-radius:10px;padding:11px 14px;margin:12px 0}
+.said-l>.swap+li{border-top:0}
+.said-l .ask{color:var(--amber);font-weight:700}
+.said-l .old{border-left:3px solid var(--line);margin-top:10px;padding-left:12px}
+.said-l .off q{color:var(--soft);text-decoration:line-through}
 .warn{border-left:4px solid var(--amber);background:var(--card2);border-radius:0 10px 10px 0;padding:11px 15px}
 .method table{font-size:14px;margin-bottom:4px}
 .method h3{font-size:16px;margin:18px 0 6px}
@@ -206,6 +216,7 @@ const DATA = /*DATA-START*/{}/*DATA-END*/;
 const W = DATA.words, PROJECTS = DATA.projects;
 const $ = id => document.getElementById(id);
 const say = (key, values) => W[key].replace(/\{(\w+)\}/g, (all, k) => values && k in values ? values[k] : all);
+const olderText = n => n === 1 ? W.path_older_one : say("path_older", {n});
 const whole = k => typeof k === "string" ? k.replace(/(^|[^\p{L}])([eE])-(?=\p{L})/gu, "$1$2\u2011") : k;   // "e-mail" stays in one line
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(k => k != null && k !== "").map(whole)); return e; };
 const link = k => { const a = el("a", "", k.text); a.href = k.href; return a; };
@@ -277,7 +288,7 @@ function drawPath() {
   const some = current.path.length > 0;
   if (!steps.length) { ol.className = "path none"; ol.append(el("li", "", el("p", "soft", some ? W.nothing_here : W.path_empty), current.first_day ? el("p", "start", W.first_start) : "")); }
   const left = el("div", "card", some ? chips : "", lens, some ? el("p", "order", W.order) : "", ol);
-  if (hidden) { const b = el("button", "btn", say("path_older", {n: hidden})); b.onclick = () => { older = true; drawPath(); }; left.append(b); }
+  if (hidden) { const b = el("button", "btn", olderText(hidden)); b.onclick = () => { older = true; drawPath(); }; left.append(b); }
   const plan = el("ul", "plan", ...current.plan.items.map(i => el("li", i.done ? "ok" : "", el("div", "k", [i.kind, i.done ? W.plan_done : i.doing ? W.plan_doing : "", i.done ? "" : i.when].filter(Boolean).join(" · ")), el("div", "v", i.text))));
   const side = el("aside", "side",
     el("div", "card", el("div", "label", W.plan_h), el("p", "small", current.plan.items.length ? current.plan.summary : W.plan_empty), current.plan.items.length ? plan : "", current.plan.foot ? el("p", "small", current.plan.foot) : ""),
@@ -341,13 +352,28 @@ function drawItem(it) {
 }
 function drawGate() {
   const p = el("div", "stack"); $("p-gate").textContent = ""; $("p-gate").append(p);
+  if (current.swapped) { const b = el("button", "btn", W.news_button); b.onclick = () => $("said").scrollIntoView({block: "start"}); p.append(el("p", "warn", el("strong", "", W.swap_top + " "), b)); }
   p.append(...current.stops.map(drawStop), ...current.gate.map(drawItem));
   if (!current.gate.length && !current.stops.length) p.append(el("div", "card", el("p", "", current.first_day ? W.gate_first : W.gate_empty), current.again ? el("p", "", say("gate_again", {text: current.again})) : ""));
+  if (current.said.length) p.append(drawSaid());
   if (current.rules.length) p.append(card(W.rules_h, el("p", "soft", W.rules_p), el("ul", "list", ...current.rules.map(r => el("li", "", r)))));
-  const done = current.reports.decisions.slice(0, 5);
-  if (done.length) p.append(card(W.gate_done_h, el("p", "soft", W.gate_done_p), el("ul", "list", ...done.map(d => el("li", "", el("strong", "", d.date + " · "), d.text, ": " + d.answer)))));
 }
 
+/* What the record says the person said, in the exact words, with the time; and what to do if they did not say it. */
+function drawSaid() {
+  const p = text => text ? el("p", "soft", text) : "";
+  const lines = s => [el("p", "soft", el("strong", "", s.when), " · " + s.about), el("q", "", s.said), p(s.cut ? W.said_cut : ""), p(s.noted), p(s.by), p(s.soon), p(s.gone), p(s.asked)];
+  const entry = s => {
+    const old = s.instead_of || [], li = el("li", s.gone ? "off" : old.length ? "swap" : "", old.length ? el("p", "ask", W.swap_h) : "", ...lines(s));
+    old.forEach(o => li.append(el("div", "old off", el("p", "soft", el("strong", "", W.swap_old)), ...lines(o))));
+    return li;
+  };
+  const rest = current.said.filter(s => !s.open);
+  const box = card(W.said_h, el("p", "soft", W.said_p), el("p", "warn not-me", el("strong", "", W.said_not_me_h + " "), W.said_not_me_p), el("ul", "said-l", ...current.said.filter(s => s.open).map(entry)),
+    rest.length ? el("details", "", el("summary", "", olderText(rest.length)), el("ul", "said-l", ...rest.map(entry))) : "",
+    el("p", "soft", W.said_receipt));
+  box.id = "said"; return box;
+}
 function drawAI() {
   const pair = key => W[key].split("|");
   const cls = (letter, key) => { const [a, b] = pair(key); return el("div", "cls " + letter.toLowerCase(), el("span", "letter", letter), el("div", "", el("strong", "", a), el("p", "", b))); };
@@ -386,7 +412,7 @@ function drawHow() {
 
 function drawAll() {
   const c = current;
-  c.path = c.path || []; c.gate = c.gate || []; c.stops = c.stops || []; c.rules = c.rules || []; c.plan = {summary: "", items: [], foot: "", ...c.plan};
+  c.path = c.path || []; c.gate = c.gate || []; c.stops = c.stops || []; c.rules = c.rules || []; c.said = c.said || []; c.plan = {summary: "", items: [], foot: "", ...c.plan};
   c.ai = {roles: [], tasks: [], cost: "", ...c.ai}; c.reports = {ready: [], decisions: [], files: [], method: [], cost: "", warning: "", ...c.reports};
   $("label").textContent = DATA.label || ""; document.title = say("page_title", {project: c.title}); $("title").textContent = c.title;
   $("u-l").textContent = W.understood_h; $("understood").textContent = c.understood || W.understood_empty; $("understood").classList.toggle("soft", !c.understood); $("u-acts").hidden = !c.understood;

@@ -28,8 +28,9 @@ Only the newest version gets fixes.
   to obey it and to show you the sentence. That lowers the risk and doesn't end it. No tool here can guarantee that an AI obeys.
 - **It doesn't hide anything.** The records are plain text in your folder. Leave out passwords, keys and personal data. What the AI
   reads goes to the company that runs that AI.
-- **It doesn't prove who typed.** Someone with access to your folder can change the records. The receipt, kept outside, helps you notice
-  a message that you never sent.
+- **It doesn't prove who typed.** An AI can record an answer you never gave. The Gate shows you each one recorded as yours (the first 300
+  characters), also the ones that were taken out; it doesn't stop it. Someone with access to your folder can change the records. The receipt helps you notice a message that you never
+  sent, if the AI can't write to it nor to the copy of the kit that compares.
 
 ## Get it from the right place
 

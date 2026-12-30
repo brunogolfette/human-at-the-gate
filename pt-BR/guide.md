@@ -1,6 +1,6 @@
 # Human at the Gate: o guia
 
-**Para o kit 0.9.1** · dezembro de 2026 · [English version](../en/guide.md) · [O artigo](article.md)
+**Para o kit 0.9.2** · dezembro de 2026 · [English version](../en/guide.md) · [O artigo](article.md)
 
 Este guia mostra como usar o kit, passo a passo, com dois exemplos: um aplicativo pequeno e uma pilha de burocracias.
 Você não precisa programar para acompanhar.
@@ -13,7 +13,7 @@ Você tem uma IA que sabe trabalhar dentro de uma pasta do seu computador, como 
 - Ela divide o trabalho em partes e faz a maior parte sozinha.
 - Quem não fez uma parte confere.
 - Quando a decisão é sua, ela para, mostra numa página só o que você precisa saber, e espera.
-- Nada que não tem volta (publicar, apagar, pagar, enviar) acontece sem o seu sim.
+- A regra: nada que não tem volta (publicar, apagar, pagar, enviar) sem o seu sim.
 
 Três palavras bastam para acompanhar tudo:
 
@@ -47,6 +47,8 @@ Gemini e no Claude.
 
 Se a sua IA não puder baixar, copie você mesmo o que está dentro de `kit/` para a pasta e escreva só: **"Leia o AGENTS.md e
 comece."**
+
+Por enquanto, use no computador: no celular ainda não foi testado.
 
 Um aviso antes de jogar arquivos lá dentro. O kit deixa tudo na sua pasta, mas o que a IA lê vai para a empresa que roda
 essa IA. Não ponha número de documento, senha ou dado de outra pessoa se o trabalho não precisa disso.
@@ -106,7 +108,11 @@ Cada coisa que espera por você é um item, e cada item se lê sozinho:
 Responda no chat, do seu jeito: "A", "pode ir", "gostei, mas troca a cor". Se preferir, marque a sua escolha na página, escreva
 uma nota, clique em "Copiar a resposta" e cole no chat. O botão só copia. Nada acontece até você enviar.
 
-A página se atualiza sozinha enquanto está aberta. Embaixo do que espera por você ficam as suas regras e o que você já decidiu.
+A página se atualiza sozinha enquanto está aberta. Embaixo do que espera por você ficam as suas regras
+e **"Registrado como dito por você"**: cada resposta que a IA registrou como sua, com as palavras do registro (os primeiros 300
+caracteres), a hora e o que ela anotou. Uma resposta que deixou de valer continua lá, riscada; se outra entrou no lugar, você vê as duas juntas.
+Quando o registro veio menos de dois minutos depois da pergunta, ele diz em quanto tempo: resposta rápida existe, e só você sabe se
+aquela foi sua.
 
 Quatro hábitos que ajudam:
 
@@ -115,8 +121,22 @@ Quatro hábitos que ajudam:
 2. **Você pode discordar da recomendada.** Se você diz sim a ela sempre, pare e olhe um item de novo, com calma. Aprovar
    cada vez mais e conferir cada vez menos é o maior risco de trabalhar assim.
 3. **Silêncio nunca é sim.** O que você não responde continua esperando.
-4. **Só você responde.** Se aparecer uma aprovação que você não deu, diga. A IA tem de marcá-la como inválida, e o item
-   volta a esperar.
+4. **Só você responde.** Essa é a regra, e o kit não consegue garantir: uma IA pode escrever uma resposta que você não deu. Então olhe de
+   vez em quando o "Registrado como dito por você". Se não disse uma delas, escreva "Pare. Eu não disse isso." A IA tem de marcá-la como
+   inválida, e o item volta a esperar. Pergunte também o que já foi feito por causa dela.
+
+**Se você usa o terminal,** dá também para guardar o seu próprio recibo: um arquivo fora da pasta do projeto, com uma linha para cada
+resposta que você manda, e um comando que diz quais respostas registradas não estão nele. Quem roda é você, nunca a IA. Isso pega um
+descuido. Uma IA que queira esconder algo pode mexer na ferramenta que compara, então uma conferência séria usa uma cópia do kit que a IA
+nunca abre. Na pasta do projeto, para anotar e para comparar:
+
+```
+python tools/receipt.py --file ../my-receipts.jsonl --message "<o que você mandou>"
+python tools/check.py person --receipts ../my-receipts.jsonl
+```
+
+Se duas perguntas esperavam e você respondeu só a uma, ponha o número dela na linha (`--answers 12`, o número que aparece ao lado, na
+página): sem ele, a mesma frase registrada para as duas passa. O resto está no `README.md` do kit, em "Your own receipt" (em inglês). Se você nunca abre o terminal, o que te protege é olhar o Gate.
 
 ## As outras abas, e como mudar as telas
 
@@ -283,8 +303,9 @@ dois itens e confira de novo. O número sozinho não diz qual dos dois casos é 
 
 ## O que o portão não faz
 
-O portão guarda o registro. As ferramentas do kit se recusam a escrever que algo foi aprovado quando você disse não, ou não disse
-nada. Mas uma ferramenta feita de arquivos não segura a mão de uma IA que roda um comando por fora dela. O que segura um comando de
+O portão guarda o registro. As ferramentas do kit se recusam a escrever que algo foi aprovado quando a resposta registrada é um não, ou
+não há resposta. Mas uma ferramenta feita de arquivos não segura a mão de uma IA que roda um comando por fora dela, e não distingue uma resposta sua de uma
+que a IA inventou: só a põe onde você pode ver. O que segura um comando de
 verdade são as permissões do seu programa de IA. Então deixe ligadas as que perguntam antes, principalmente para a internet, para
 apagar e para qualquer coisa fora da pasta do projeto. E não dê a ela senha, cartão nem chave de que ela não precise hoje.
 
@@ -302,7 +323,7 @@ O [SECURITY.md](../SECURITY.md) (em inglês) diz o que o kit protege e o que nã
 | Um número parece bom demais | Pergunte se foi medido. Uma medida vazia às vezes vira zero |
 | Ela chama demais | Peça para juntar as coisas pequenas, e para fazer as A sozinha e contar depois |
 | Ela parou por um motivo que não é seu | A mensagem diz quem resolve. Quando estiver resolvido, escreva "continuar" |
-| Aparece uma resposta que você não deu | Diga na hora. Nada do que veio dela vale |
+| Aparece uma resposta que você não deu | Escreva "Pare. Eu não disse isso", com a hora dela. Nada do que veio dela vale, e pergunte o que já foi feito |
 
 ## Para quem instala
 
@@ -316,10 +337,10 @@ O [SECURITY.md](../SECURITY.md) (em inglês) diz o que o kit protege e o que nã
 - **Se o computador é de outra pessoa,** deixe um atalho do `gate.html` na área de trabalho dela, explique as três
   palavras lá de cima e fique perto na primeira conversa.
 - **Se você deixar uma IA respondendo no seu lugar,** tem de ser outra IA, fora daquela conversa, e pelo menos um portão
-  continua seu. Comece com a abertura mais longa, aí de cima, e diga nela quem responde. Guarde fora da pasta do projeto
-  um recibo de cada mensagem que você manda (`tools/receipt.py`) e deixe a conferência comparar: `python tools/check.py
+  continua seu. Comece com a abertura mais longa, aí de cima, e diga nela quem responde. Aqui o recibo vale o
+  trabalho: cada mensagem que você manda, fora da pasta do projeto (`tools/receipt.py`), e a conferência compara: `python tools/check.py
   person --receipts "<o caminho do recibo>"`. A gente faz isso porque uma vez um agente respondeu os próprios portões e
-  todas as outras conferências passaram. O recibo só prova algo se o agente não consegue escrever nele.
+  todas as outras conferências passaram. O recibo só prova algo se o agente não consegue escrever nele, nem na cópia do kit que compara.
 - **Para testar o próprio kit,** na pasta dele: `python tools/run_tests.py` e `python tools/verify.py`. Saem 0 (passou),
   1 (reprovou) ou 2 (não rodou). O zip que o `tools/package.py` monta vem sem os testes.
 - **Se o projeto for para um lugar público,** deixe a conversa de fora: o `events.jsonl` guarda partes do que você escreveu no chat, e as
@@ -327,7 +348,9 @@ O [SECURITY.md](../SECURITY.md) (em inglês) diz o que o kit protege e o que nã
 
 ## O que a gente ainda não sabe
 
-A versão 0.9.1 é nova: uma IA no papel da pessoa levou um script pequeno até o fim com ela, e nenhuma pessoa fez isso ainda. A 0.9 passou por duas corridas medidas; as 15 de
+A versão 0.9.2 é nova, e nenhuma pessoa usou ainda. Passou por três corridas simuladas, cada uma com um modelo Claude diferente no trabalho e
+outra IA no papel da pessoa: duas entregaram, a do modelo menor não. Um teste de fora achou quatro coisas na 0.9.1 (nele, uma IA fez os
+dois papéis): esta conserta três e põe a quarta à vista, uma resposta inventada pela IA. Com a 0.9.1, uma IA no papel da pessoa levou um script pequeno até o fim, e nenhuma pessoa fez isso. A 0.9 passou por duas corridas medidas; as 15 de
 antes usaram as versões 0.1 a 0.7, com o autor, com IAs respondendo no lugar dele e com uma IA fazendo o papel de uma pessoa.
 [O artigo](article.md#o-que-15-corridas-mostraram) diz como terminaram. Uma pessoa de fora usou a 0.9 e travou na primeira
 conversa; a 0.9.1 nasceu disso. Não sabemos quantos minutos de atenção um projeto leva, nem se o mesmo

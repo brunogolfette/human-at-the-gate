@@ -210,9 +210,11 @@ C: toda mudança no método tem de dizer qual número do trabalho ela deve mover
 Dois testes e treze experimentos (numerados de 3 a 17, com buracos), entre 7 e 14 de dezembro de 2026, no Codex, no
 Gemini e no Claude, todos em projetos pessoais. As corridas que começaram depois não entram nesta conta.
 
-As 15 rodaram nas versões 0.1 a 0.7 do kit. A que você pode baixar é a 0.9.1: a 0.9 com a primeira conversa refeita e uma
+As 15 rodaram nas versões 0.1 a 0.7 do kit. A que você pode baixar é a 0.9.2. A 0.9.1 era a 0.9 com a primeira conversa refeita e uma
 memória que não cresce com o projeto. Uma IA no papel da pessoa levou [um projeto pequeno](#um-projeto-inteiro) até o fim com
-ela. Nenhuma pessoa fez isso ainda.
+ela, e nenhuma pessoa fez isso. Um teste de fora achou quatro coisas na 0.9.1: a 0.9.2 conserta três e
+põe a quarta à vista, uma resposta inventada pela IA. Ela passou por três corridas simuladas, com outra IA no
+papel da pessoa. Nenhuma pessoa usou ainda.
 
 Duas corridas de 18 de dezembro usaram a 0.9, as duas para fazer o mesmo aplicativo pequeno, uma página com o custo de cada
 projeto. A do Gemini foi do começo ao fim, e quem aceitou o resultado fui eu. A do Codex entregou a página e deixou uma parte

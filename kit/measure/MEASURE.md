@@ -15,7 +15,8 @@ The roles: `person`, `coordination`, `product`, `architect`, `programmer`, `revi
 
 **Every event of the person** also has `message` (the quote, up to 300 characters), `message_sha256` (the `sha256` of the whole
 message, normalised: NFC, LF line ends, no space at the edges), `message_sha256_plain` (the same, without list markers and
-blank lines, because some editors change them on the way) and `who` (`person` or `delegate: <name>`). The tool refuses the
+blank lines, because some editors change them on the way), `message_sha256_words` (only the words, with one space between them; the records
+of 0.9.1 do not have it, and the tools do without) and `who` (`person` or `delegate: <name>`). The tool refuses the
 event without `--message`, and the echo (a message equal to the text of the call, to a line of its snapshot or to the text of
 another role in the session).
 
@@ -33,12 +34,14 @@ another role in the session).
 | `merge` | it went into main, after a yes to receiving it | `decision` (in class A only: the rule in which the person freed this kind of change) |
 | `spike` | the person accepted the answer of a spike (recorded by coordination) | `result` (answered, no_answer), `decision` |
 | `environment` | coordination checked what the machine can open for the problem | `environment` (`network`, `data`, `access`: `yes`, `no` or `unknown`); `decision` (the one that settles an `unknown`) |
-| `invalidate` | events recorded by mistake (nothing is erased) | `ids`, `reason`. The marked ones stop counting, and the call they answered waits again |
+| `invalidate` | events recorded by mistake (nothing is erased) | `ids`, `reason`; `who` and the message, when the person asked for it. The marked ones stop counting, the call they answered waits again, and the page shows them struck through |
 
 - What waits for the person = the calls without an answer. The wait = from the call to the answer. **Waiting is not attention.**
 - The attention = the minutes the person says. Every call ends by asking for it, in one line. If they do not say: empty.
+- **The time of a session:** while nobody closes it, the clock goes on, even with the folder left alone. So the cost says "open for
+  X" and, apart, the time from its first to its last record, which includes the waits. Neither is a time of work.
 - **The fast answer:** an answer recorded less than 2 min after its call (`FAST_ANSWER_MIN`, in `tools/events.py`) becomes an
-  alert. It does not block. The starting value comes from our own runs: the fastest outside answer took 2.5 min; the invented
+  alert: a sign to look at, never a verdict on who answered. It does not block. The starting value comes from our own runs: the fastest outside answer took 2.5 min; the invented
   ones, 0.9 and 1.4 min.
 
 ## How to read the plan

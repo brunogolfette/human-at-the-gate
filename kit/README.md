@@ -1,11 +1,11 @@
-# Human at the Gate · kit 0.9.1
+# Human at the Gate · kit 0.9.2
 
 ## Start here
 
 **What it is.** A folder you copy into a project where you will work with an AI that programs (like Codex, Claude Code,
 Gemini or Cursor). The AI divides the work into small pieces, does them, checks them and, each time it needs you, stops and
 waits. You see it all on one page, which opens in your browser with no internet. In the chat you talk, ask and learn; on the
-page you decide. Nothing that cannot be undone (publishing, deleting, spending) happens without your yes.
+page you decide. The rule: nothing that cannot be undone (publishing, deleting, spending) without your yes.
 
 **How to start, in 3 steps:**
 
@@ -14,6 +14,8 @@ page you decide. Nothing that cannot be undone (publishing, deleting, spending) 
 3. The AI asks what you want to have in the end. Tell it as you would tell a friend, even if it is half-formed. It says what it
    understood, splits it into small steps and, before building anything, shows you a page to approve.
 
+**On a computer, for now.** Using it on a phone has not been tested yet.
+
 From then on, when the AI needs you, it says so in the chat, and you answer right there, in your own way. The page is where you
 see everything calmly: it renews itself while it is open, and you can also choose there, copy and paste in the chat. **If you want
 to understand anything better, ask in the chat.** That is what it is for.
@@ -21,6 +23,34 @@ to understand anything better, ask in the chat.** That is what it is for.
 **Your page has five parts.** *Path*: the road of your project, newest on top. *Gate*: what waits for you. *Your AI*: who does
 what, what the AI does alone and what it costs. *Reports*: what got ready and what you decided. *How it works*: the rest, in one
 minute. It is a starting point: tell the AI how you prefer to see things, and it changes the page.
+
+**What was recorded as said by you.** In the *Gate* you see each answer the AI recorded as yours, with the time and in the words of
+the record (the first 300 characters). An answer that was taken out stays there, struck through, and if another one took its place you
+see the two together. These files cannot stop an AI from writing an answer you never gave: they put it in sight. If you did not say one of
+them, write in the chat: "Stop. I didn't say that."
+
+**Your own receipt (optional, for who uses a terminal).** If you never open a terminal, skip this: what protects you is looking at the
+Gate. If you do, or if someone looks after the project for you, keep a note of each answer you send, in a file outside this folder. You
+run this, never the AI. One line for each message you send, also when the words are the same as before. If two questions were waiting and you answered
+only one, add its number, the one beside it on the page (`--answers 12`): without it, the same words recorded for both pass.
+
+```
+python tools/receipt.py --file ../my-receipts.jsonl --message "<what you sent>"
+```
+
+And, whenever you want to compare, this says which recorded answers are not in your receipt, with the time and the words, as on the page:
+
+```
+python tools/check.py person --receipts ../my-receipts.jsonl
+```
+
+**What it proves.** The tool that compares is in this folder, where the AI can write, so this catches a slip, not an AI that wants to
+hide something. For a serious check, keep another copy of the kit in a folder the AI never opens, with the receipt out of its reach too, and
+compare from inside that copy:
+
+```
+python tools/check.py person --root "<the project folder>" --receipts ../my-receipts.jsonl
+```
 
 **Your language.** The AI talks to you in your language. The page comes in English (`en`) and in Brazilian Portuguese (`pt-BR`):
 `lang = pt-BR` in `gate.conf`. For another language, add it to `tools/page/words.json`, with the same keys.
@@ -34,16 +64,18 @@ If someone installed this for you, ask them for a shortcut to the page on your d
 ## What you need
 
 Python 3.10 or newer (only the standard library) and an AI program that reads files and runs commands in a folder. Our own
-runs were in Codex, with Gemini and, once, with a Claude agent; we have not measured the others. Two runs used kit 0.9 (18
+runs were in Codex, with Gemini and, four times, with Claude (three of them simulated); we have not measured the others. Two runs used kit 0.9 (18
 December 2026, the same small app): with Gemini it went from start to finish; with Codex one part was left out, and the AI
 stopped and asked. With 0.9.1, on Codex, an AI playing the person started six projects and took one small script to the end (20
 December 2026); what two outside reviews changed after that has only the kit's own tests and the first messages of two
-conversations. `git` helps and is not required to try. In the commands, `python` is `python3` on most Macs and Linux.
+conversations. **No person has used 0.9.2 yet:** it fixes what a test from outside found in 0.9.1, and has the kit's own tests and three
+simulated runs, each with a different Claude model as the AI at work and another AI as the person. `git` helps and is not required to try. In
+the commands, `python` is `python3` on most Macs and Linux.
 
 ## Starting, in detail
 
 1. Create an empty folder, copy all of this kit into it (with the `.gitignore`) and make the 1st commit: `git init`, `git add -A`,
-   `git commit -m "start: Human at the Gate kit 0.9.1"`. To take the kit to someone else: `python tools/package.py` writes a zip
+   `git commit -m "start: Human at the Gate kit 0.9.2"`. To take the kit to someone else: `python tools/package.py` writes a zip
    with the files of the kit and nothing of your project; run it from a clean copy. **`events.jsonl` keeps parts of your
    conversation:** if the project goes to a public place, leave it out (`AGENTS.md`, "The exit gate").
 2. Open the agent **only in that folder** and send the message in `templates/SESSION_OPENING.md`: the request ("Read AGENTS.md and
@@ -67,11 +99,14 @@ the kit has to say where to see it: it is a known limit. Each call also brings t
 
 With two or more projects, `projects = ../garden` in `gate.conf` turns each one into a tab.
 
-**The gate is outside:** the agent never answers for you, nor for whoever you delegated to. To check that no answer was invented,
-whoever keeps the gate writes each message they send in a receipt, outside the folder (`tools/receipt.py`), and runs
-`python tools/check.py person --receipts "<the path of the receipt>"`. Keep it where the agent cannot write.
+**The gate is outside:** the rule is that the agent never answers for you, nor for whoever you delegated to. The tools refuse an
+answer without its message, or one that copies the agent's own text. They cannot tell an invented one from a real one: for that there
+are your eyes, in the Gate, and the receipt (above, "Your own receipt"). Each line of the receipt covers one message
+sent. When the item has a number (more than one question open), add it (`--answers 12`), and the line is only of that question. If you
+delegate, the receipt is worth the work.
 
-**What the gate does not do.** It guards the record: the tools refuse to write that something was approved when it was not. What
+**What the gate does not do.** It guards the record: the tools refuse to write that something was approved when the
+recorded answer is a no, or when there is none. They cannot know if a recorded answer was really yours. What
 really stops a command (sending, paying, publishing, deleting) are the permissions of your AI program. Leave the ones that ask
 you first turned on.
 

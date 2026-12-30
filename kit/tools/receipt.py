@@ -9,9 +9,12 @@ lives outside: outside the project folder and the repository the agent writes to
         (one message that answers several calls: one line per call, at once)
 
 Each line: {"time": <from the clock>, "answers": <id of the call, or null>, "sha256": <of the message>, "sha256_plain":
-<of the plain form>}. Only the sha256 stay in the receipt, never the text. The plain form (no list markers, no blank
+<of the plain form>, "sha256_words": <of the words only>}. Only the sha256 stay in the receipt, never the text. The plain form (no list markers, no blank
 lines) exists because some editors turn "1." and "- " into a list, and the message that reaches the agent is not the one
-that was written. Copy the message as you sent it; better still, write in plain text, without lists.
+that was written. The words only (one space between them) forgive another line break. Copy the message as you sent it.
+
+One line is one message sent. If you send the same words twice ("go ahead"), write two lines: the check counts them. With --answers,
+the line is only of that question.
 
 Then, to check the project: python tools/check.py person --receipts <file> (or the variable HATG_RECEIPTS).
 
@@ -62,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
         file.parent.mkdir(parents=True, exist_ok=True)
         at = ev.now().isoformat()
         rows = [{"time": at, "answers": r, "sha256": ev.message_sha256(message),
-                 "sha256_plain": ev.message_sha256_plain(message)} for r in targets]
+                 "sha256_plain": ev.message_sha256_plain(message), "sha256_words": ev.message_sha256_words(message)} for r in targets]
         with file.open("a", encoding="utf-8", newline="\n") as handle:
             for row in rows:
                 handle.write(json.dumps(row, ensure_ascii=False) + "\n")

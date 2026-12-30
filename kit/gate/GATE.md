@@ -11,14 +11,17 @@ The person does not stay in the middle of the cycle. They stay at two gates:
 ## Who can answer a gate
 
 Only someone who is **outside** the agent: **the person**, or **someone they delegated to** (another person, or an AI of
-theirs), who answers from outside the agent's conversation. The agent **never** answers a gate, not even "by delegation".
+theirs), who answers from outside the agent's conversation. The agent must **never** answer a gate, not even "by delegation".
 
 - Every answer and every decision is recorded with the message of whoever answered, quoted (`--message`), and with who it was
   (`--who person` or `--who "delegate: <name>"`). Without the message, the tool does not record it.
+- The page shows, in the Gate, each message recorded as the person's, with the time and in the words of the record (the first 300
+  characters), also the ones that no longer count. The tools do not know who wrote it: an AI that invents an answer is not stopped, it is seen.
 - Whoever keeps the gate can check from outside: they write each message they send in a receipt, outside the project
-  (`tools/receipt.py`), and run the check `person` with it. An answer whose `sha256` is not in the receipt was written from
+  (`tools/receipt.py`), and run the check `person` with it. Each line covers one message sent. An answer that no line covers was written from
   inside: it is a **broken gate**.
-- An answer recorded less than 2 minutes after its call appears as an alert. It does not block: fast answers exist.
+- An answer recorded less than 2 minutes after its call carries a note with the time. It is a sign to look at, not a verdict, and it
+  does not block: fast answers exist.
 - **Whoever delegates keeps at least 1 gate:** the page or the delivery is answered by the person themselves.
 
 ## The three classes of change
