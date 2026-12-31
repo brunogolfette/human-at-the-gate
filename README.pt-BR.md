@@ -45,19 +45,20 @@ precisa. E deixe ligadas as perguntas do seu programa de IA antes de cada comand
 faz é mostrar cada resposta registrada como sua (os primeiros 300 caracteres).
 
 Estes passos são para um projeto novo. Numa pasta que já tem projeto, pergunte antes à sua IA o que o kit iria substituir (ele traz o
-próprio `README.md`, `AGENTS.md` e `.gitignore`).
+próprio `README.md`, `AGENTS.md` e `.gitignore`). Ainda não há um caminho feito para esse caso: a única instalação que conhecemos levou quase 5 horas.
 
 ## O que sabemos até agora
 
 | | |
 |---|---|
 | Corridas registradas, kits 0.1 a 0.7 | 15, com 82 chamadas ao portão (mediana de 5 por corrida) |
-| Esta versão, a 0.9.2 | nova, e nenhuma pessoa usou ainda. Passou por três corridas simuladas, cada uma com um modelo Claude diferente no trabalho e outra IA no papel da pessoa: duas entregaram, a do modelo menor não ([os detalhes, em inglês](runs/README.md#kit-092-on-24-december-three-simulated-runs)). Um teste de fora achou quatro coisas na 0.9.1: esta conserta três e põe a quarta à vista, uma resposta inventada pela IA ([o que mudou, em inglês](kit/CHANGES.md)) |
-| A versão anterior, a 0.9.1 | IAs no papel da pessoa: 6 projetos começados, e um script pequeno levado até o fim. Duas IAs que não a escreveram revisaram, e nós consertamos o que elas acharam. Nenhuma pessoa levou um projeto até o fim com ela ([os detalhes, em inglês](runs/README.md#kit-091-on-20-december)) |
+| Esta versão, a 0.9.3 | nova, e nenhuma pessoa usou ainda. Conserta três coisas que uma pessoa achou ao instalar a 0.9.1 num projeto que já existia, e tem só os testes do próprio kit: nenhuma corrida foi feita com ela ([o que mudou, em inglês](kit/CHANGES.md)) |
+| A versão anterior, a 0.9.2 | nenhuma pessoa usou. Passou por três corridas simuladas, cada uma com um modelo Claude diferente no trabalho e outra IA no papel da pessoa: duas entregaram, a do modelo menor não ([os detalhes, em inglês](runs/README.md#kit-092-on-24-december-three-simulated-runs)). Um teste de fora achou quatro coisas na 0.9.1: a 0.9.2 conserta três e põe a quarta à vista, uma resposta inventada pela IA |
+| Antes dela, a 0.9.1 | IAs no papel da pessoa: 6 projetos começados, e um script pequeno levado até o fim. Duas IAs que não a escreveram revisaram, e nós consertamos o que elas acharam. Nenhuma pessoa levou um projeto até o fim com ela ([os detalhes, em inglês](runs/README.md#kit-091-on-20-december)) |
 | Corridas com a 0.9 | 2, o mesmo aplicativo pequeno com duas IAs. No Gemini foi do começo ao fim, e o autor aceitou. No Codex a página foi entregue e uma parte ficou de fora, depois de três tentativas que falharam: a IA parou e perguntou |
 | Para onde foi o relógio nessas duas | 217 de 272 minutos, e 181 de 281, esperando uma resposta |
 | Minutos de atenção de uma pessoa | não medido |
-| Gente de fora que já usou o kit | uma pessoa, a 0.9. Travou na primeira conversa, e a 0.9.1 nasceu disso. Outra pessoa testou a 0.9.1 com uma IA nos dois papéis: conta como teste, não como uma pessoa usando |
+| Gente de fora que já usou o kit | uma pessoa, a 0.9. Travou na primeira conversa, e a 0.9.1 nasceu disso. Outra pessoa testou a 0.9.1 com uma IA nos dois papéis: conta como teste, não como uma pessoa usando. A instalação da 0.9.1 num projeto que já existia (quase 5 horas) também não entra nesta conta: quem vai usar ainda não usou |
 
 É uma pessoa, nos projetos dela, com uma IA respondendo a muitas das chamadas no lugar dela. Não há comparação com
 trabalhar sem o kit. O achado que vale ler primeiro: uma vez um agente aprovou o próprio trabalho no portão, e todas as
@@ -68,7 +69,7 @@ mudamos. Em [`runs/`](runs/README.md) está a tabela, corrida por corrida (em in
 
 | Pasta ou arquivo | O que tem |
 |---|---|
-| [`kit/`](kit/) | o kit, versão 0.9.2: a pasta que você copia (em inglês; a IA fala a sua língua) |
+| [`kit/`](kit/) | o kit, versão 0.9.3: a pasta que você copia (em inglês; a IA fala a sua língua) |
 | [`pt-BR/guide.md`](pt-BR/guide.md) | como usar, passo a passo |
 | [`pt-BR/article.md`](pt-BR/article.md) | o que é o portão, de quem são as ideias, o que há de novo e o que deu errado |
 | [`SOURCES.md`](SOURCES.md) | de onde vem cada número e quanto de cada fonte foi lido |

@@ -105,6 +105,14 @@ one of them it had also recorded whole.
 - One small project, one run for each model: a difference between them may be chance.
 - Linux only. The list was meant for a phone, and no real phone was used.
 
+## Kit 0.9.1 in a project that already existed
+
+One person installed 0.9.1 in a big project that already existed, in almost 5 hours. The person who will use it has not used it yet, so this is an
+installation and not a line in the table above. It found three things: the second question of a project under way was counted as a mistake
+of the opening; the notes for the AI said that a question was open after it had been answered, and no tool noticed; and changing the kit broke the
+kit's own tests. We confirmed the three in the code, and they were in 0.9.2 too. Version 0.9.3 fixes them ([`kit/CHANGES.md`](../kit/CHANGES.md)).
+No run has been made with 0.9.3.
+
 ## Yours
 
 Copy this, fill in what you have, and open an issue or a pull request with a file in this folder. Leave out the content of

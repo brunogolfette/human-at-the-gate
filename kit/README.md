@@ -1,4 +1,4 @@
-# Human at the Gate · kit 0.9.2
+# Human at the Gate · kit 0.9.3
 
 ## Start here
 
@@ -68,14 +68,16 @@ runs were in Codex, with Gemini and, four times, with Claude (three of them simu
 December 2026, the same small app): with Gemini it went from start to finish; with Codex one part was left out, and the AI
 stopped and asked. With 0.9.1, on Codex, an AI playing the person started six projects and took one small script to the end (20
 December 2026); what two outside reviews changed after that has only the kit's own tests and the first messages of two
-conversations. **No person has used 0.9.2 yet:** it fixes what a test from outside found in 0.9.1, and has the kit's own tests and three
-simulated runs, each with a different Claude model as the AI at work and another AI as the person. `git` helps and is not required to try. In
+conversations. Version 0.9.2 fixes what a test from outside found in 0.9.1; it has the kit's own tests and three simulated runs, each with
+a different Claude model as the AI at work and another AI as the person. Someone then installed 0.9.1 in a project that already existed, in
+almost 5 hours; the person who will use it has not used it yet. This version, 0.9.3, fixes three things that installation found, and **no person
+has used it yet**: it has only the kit's own tests. `git` helps and is not required to try. In
 the commands, `python` is `python3` on most Macs and Linux.
 
 ## Starting, in detail
 
 1. Create an empty folder, copy all of this kit into it (with the `.gitignore`) and make the 1st commit: `git init`, `git add -A`,
-   `git commit -m "start: Human at the Gate kit 0.9.2"`. To take the kit to someone else: `python tools/package.py` writes a zip
+   `git commit -m "start: Human at the Gate kit 0.9.3"`. To take the kit to someone else: `python tools/package.py` writes a zip
    with the files of the kit and nothing of your project; run it from a clean copy. **`events.jsonl` keeps parts of your
    conversation:** if the project goes to a public place, leave it out (`AGENTS.md`, "The exit gate").
 2. Open the agent **only in that folder** and send the message in `templates/SESSION_OPENING.md`: the request ("Read AGENTS.md and
@@ -133,6 +135,11 @@ To check the kit itself, in its own folder: `python tools/run_tests.py` and `pyt
 passes). Where Playwright and Chromium are installed, the tests also open the page and compare what is on the screen with the
 data; where they are not, the last lines say that this part did not run. Alone: `python tools/tests/screen.py`, which also takes
 a page of yours. The zip leaves the tests out.
+
+In a project, with files of yours next to the kit, other words on the page, or a role and a rule of your own, `run_tests.py` still
+passes: what is yours is said as "did not run: ... changed here". It fails when a change breaks something a test looks for: a colour that
+is hard to read, a part of the page that was taken out, a command of `tools/` in `AGENTS.md` whose file, option or (in code) subcommand does not
+exist. `verify.py` is for the kit as it came out.
 
 ## Standing on
 

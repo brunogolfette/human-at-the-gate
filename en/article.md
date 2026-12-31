@@ -74,13 +74,13 @@ three calls. For 6 of those minutes the work was waiting for an answer.
 ![The path of a finished project, newest on top: the request, the decision on what to build, the delivery, the decision to accept it, the end](../images/finished-run-path.png)
 
 *The path. Read it from the bottom: the request, the decision on what to build, the delivery, the decision to accept it,
-the end. The run was in Portuguese, and so is the page. After it the kit was reviewed twice and fixed; this is the version
-from before.*
+the end. The run was in Portuguese, on an early 0.9.1; after it the kit was reviewed twice and fixed. This is the same page with
+its content translated, made again with version 0.9.3.*
 
-![The Gate of the same project, with nothing waiting: the person's rule and the three things already decided](../images/finished-run-decisions.png)
+![The Reports of the same project, at the end: what got ready and the three things already decided](../images/finished-run-decisions.png)
 
-*The Gate of the same project, at the end. Nothing waits. Below are the person's one rule (the script runs on their own
-computer and the bank data stays there) and the three things already decided.*
+*The Reports of the same project, at the end, translated and made again in the same way: what got ready and the three things already
+decided. The person also gave one rule, which stays in the Gate: the script runs on their own computer and the bank data stays there.*
 
 These are the things that can appear along the way. A small project doesn't need all of them.
 
@@ -208,11 +208,12 @@ C. And a rule keeps B and C honest: a change to the method has to say which numb
 Two early tests and thirteen experiments (numbered 3 to 17, with gaps), between 7 and 14 December 2026, on Codex, Gemini
 and Claude, all in personal projects. Runs that started later are not counted here.
 
-All 15 ran on versions 0.1 to 0.7 of the kit. The one you can download is 0.9.2. Version 0.9.1 was 0.9 with the first conversation made again and
+All 15 ran on versions 0.1 to 0.7 of the kit. The one you can download is 0.9.3. Version 0.9.1 was 0.9 with the first conversation made again and
 a memory that doesn't grow with the project. An AI playing a person took [one small project](#one-project-start-to-finish) to
 the end with it, and no person has done it. A test from outside found four things in 0.9.1. Version 0.9.2 fixes
 three and puts the fourth in sight, an answer made up by the AI. It went through three simulated runs, with
-another AI as the person. No person has used it yet.
+another AI as the person. Then one person installed 0.9.1 in a project that already existed, in almost 5 hours; the person who
+will use it hasn't used it yet. Version 0.9.3 fixes three things that installation found. No person has used it yet.
 
 Two runs on 18 December used 0.9, both to build the same small app, a page with the cost of each project. The one on
 Gemini went from start to finish, and I accepted the result myself. The one on Codex delivered the page and left one part

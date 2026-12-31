@@ -4,6 +4,12 @@
 state, not a history. What no longer changes the next step goes to JOURNAL.md and leaves this file. Each permission with the id
 of its decision event. They still hold after the budget is extended and when the project resumes. -->
 
+## What waits for the person
+
+<!-- Only the numbers of the open calls (#12, #15), or none. tools/check.py compares this line, and only this line, with the record. -->
+
+- Open calls: none
+
 ## Permissions in force
 
 - <what was allowed> (event <N>)

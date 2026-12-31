@@ -1,6 +1,6 @@
 # Human at the Gate: o guia
 
-**Para o kit 0.9.2** · dezembro de 2026 · [English version](../en/guide.md) · [O artigo](article.md)
+**Para o kit 0.9.3** · dezembro de 2026 · [English version](../en/guide.md) · [O artigo](article.md)
 
 Este guia mostra como usar o kit, passo a passo, com dois exemplos: um aplicativo pequeno e uma pilha de burocracias.
 Você não precisa programar para acompanhar.
@@ -160,7 +160,7 @@ nada do projeto.
 
 ## Como fica um projeto que terminou
 
-![O percurso de um projeto que terminou, com o mais novo em cima: o pedido, a decisão do que construir, a entrega pronta, a decisão de aceitar, o fim](../images/finished-run-path.png)
+![O percurso de um projeto que terminou, com o mais novo em cima: o pedido, a decisão do que construir, a entrega pronta, a decisão de aceitar, o fim](../images/finished-run-path.pt-BR.png)
 
 *Leia de baixo para cima: o pedido, a decisão do que construir, a entrega pronta, a decisão de aceitar, o fim.*
 
@@ -348,9 +348,11 @@ O [SECURITY.md](../SECURITY.md) (em inglês) diz o que o kit protege e o que nã
 
 ## O que a gente ainda não sabe
 
-A versão 0.9.2 é nova, e nenhuma pessoa usou ainda. Passou por três corridas simuladas, cada uma com um modelo Claude diferente no trabalho e
+A versão 0.9.3 é nova, e nenhuma pessoa usou ainda. Uma pessoa instalou a 0.9.1 num projeto que já existia, em quase 5 horas; quem vai
+usar ainda não usou. Esta versão conserta três coisas que essa instalação achou, e tem só os testes do próprio kit.
+A 0.9.2 passou por três corridas simuladas, cada uma com um modelo Claude diferente no trabalho e
 outra IA no papel da pessoa: duas entregaram, a do modelo menor não. Um teste de fora achou quatro coisas na 0.9.1 (nele, uma IA fez os
-dois papéis): esta conserta três e põe a quarta à vista, uma resposta inventada pela IA. Com a 0.9.1, uma IA no papel da pessoa levou um script pequeno até o fim, e nenhuma pessoa fez isso. A 0.9 passou por duas corridas medidas; as 15 de
+dois papéis): a 0.9.2 conserta três e põe a quarta à vista, uma resposta inventada pela IA. Com a 0.9.1, uma IA no papel da pessoa levou um script pequeno até o fim, e nenhuma pessoa fez isso. A 0.9 passou por duas corridas medidas; as 15 de
 antes usaram as versões 0.1 a 0.7, com o autor, com IAs respondendo no lugar dele e com uma IA fazendo o papel de uma pessoa.
 [O artigo](article.md#o-que-15-corridas-mostraram) diz como terminaram. Uma pessoa de fora usou a 0.9 e travou na primeira
 conversa; a 0.9.1 nasceu disso. Não sabemos quantos minutos de atenção um projeto leva, nem se o mesmo
