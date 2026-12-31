@@ -10,7 +10,17 @@ Every contribution comes in through an issue or a pull request, and goes through
    where you missed it.
 3. **Fix a credit, or bring a reference we should know.** If we cited your work wrongly, open an issue: we fix that first. A
    new reference goes into `SOURCES.md` only after someone has opened the page, and it says how much was read.
-4. **Improve a text, the kit, or the page in your language.** The words of the page are in `kit/tools/page/words.json`.
+4. **Improve a text, the kit, or the page in your language.** The words of the page are in `kit/tools/page/words.json`, one block
+   per language.
+
+**Adding a language, or changing a word of the page:**
+
+1. In `kit/tools/page/words.json`, copy the block `en`, give it the code of your language (`it`, for example) and translate the
+   values. The keys stay as they are, and so does what is between `{ }`.
+2. Copy `kit/tools/page/words.json` over `kit/tools/tests/words.json`. The two have to be equal: the tests use the second one to
+   notice a word changed by accident. Without this, `verify.py` fails in case K35 ("changed here").
+3. To see your page, inside `kit/`: `python tools/tests/sample.py ../../try` writes an invented project outside the repository. Add the
+   line `lang = it` to its `gate.conf`, run `python tools/gate.py --root ../../try` and open its `gate.html`.
 
 ## Before you open a pull request
 

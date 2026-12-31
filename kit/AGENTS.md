@@ -1,4 +1,4 @@
-# AGENTS.md · Human at the Gate (kit 0.9.2)
+# AGENTS.md · Human at the Gate (kit 0.9.3)
 
 You work in a project that uses **Human at the Gate**. Read this whole file before doing anything. If the person says
 "Read the instructions and start" (or "and resume"), the instructions are this file. It says **how** to work. The person
@@ -348,6 +348,9 @@ read when you arrive does not grow with the project:
   something said before, run `resume` before the next step. Between what you remember and the files, the files win.
 - **`STATE_NOTES.md` is a state too:** up to about 600 words. What no longer changes the next step goes first to the journal and
   only then leaves the notes. Permissions and risks stay. `resume` warns when it is over.
+- **What waits for the person goes in the notes on one line,** `- Open calls: #12`: only the numbers, or `none`. Once you have called, and
+  before you stop, put the number on the line; when the answer comes, take it out. `tools/check.py` warns when a call on that line no
+  longer waits. It reads that line and no other, so do not say in another place that a call is open.
 - **Each role gets only its handoff,** in a separate session, not your conversation.
 - **After a delivery, or when the conversation gets long,** close the session and tell the person in one line: "Everything is
   saved. To go on fresh, open a new conversation and write: Read AGENTS.md and resume." They repeat nothing.
@@ -359,8 +362,8 @@ read when you arrive does not grow with the project:
   `STATE_NOTES.md`.
 - `JOURNAL.md`: one entry per stage, the newest on top.
 - Before closing the session: `python tools/check.py` (7 checks; `person` exits 2 for you, as expected; the others must
-  pass), the question about the screens (`roles/coordination.md`), `python tools/gate.py`, `session_end` with the plan
-  reading, and tell the person where things are, without waiting for them to ask.
+  pass, and an `alert` asks you to look), the question about the screens (`roles/coordination.md`), `python tools/gate.py`,
+  `session_end` with the plan reading, and tell the person where things are, without waiting for them to ask.
 - If the person delegated the gates, **at least 1 gate is answered by them**: the opening of the session says which.
 
 ## The files of a project

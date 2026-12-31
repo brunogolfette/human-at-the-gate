@@ -48,7 +48,7 @@ import unicodedata
 from datetime import datetime, timedelta
 from pathlib import Path
 
-KIT_VERSION = "0.9.2"  # the page, the zip and the command line help show it
+KIT_VERSION = "0.9.3"  # the page, the zip and the command line help show it
 EVENTS_FILE = "events.jsonl"
 BASE_FILE = "measure/forecast_base.json"
 TYPES = (

@@ -27,6 +27,7 @@ sys.path.insert(0, str(TOOLS))
 import call  # noqa: E402
 import events as ev  # noqa: E402
 import gate  # noqa: E402
+import package  # noqa: E402
 
 END = "2026-12-18 10:00"  # "today" in the full sample
 
@@ -260,10 +261,12 @@ class Maker:
 
 
 def copy_kit(root: Path) -> None:
-    """The kit, as someone would copy it into an empty folder."""
-    root.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(KIT, root, dirs_exist_ok=True,
-                    ignore=shutil.ignore_patterns("__pycache__", "gate.html", "gate_files", "events.jsonl", "tests"))
+    """The kit, as someone would copy it into an empty folder: the files of its list (tools/package.py), and nothing of the project it
+    may be in."""
+    for path in package.files(KIT):
+        target = root / path.relative_to(KIT)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, target)
 
 
 def review_text(title: str, lines: list[str], ready: list[str]) -> str:

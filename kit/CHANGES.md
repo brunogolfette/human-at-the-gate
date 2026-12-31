@@ -1,3 +1,52 @@
+# From kit 0.9.2 to 0.9.3: three things a project that already existed found
+
+Someone installed 0.9.1 in a big project that already existed, in almost 5 hours. The person who will use it has not used it yet: this is
+what the installation found, not what using it found. We confirmed the three problems below in the code, and 0.9.2 had them too. This version only
+fixes them.
+
+## What changed, and why
+
+1. **The second question of a project under way is not a mistake of the opening.** `check.py opening` counted every question asked before
+   the first work started. A project that already existed may have an approved plan and no work started, and its second question failed,
+   for ever. Now the opening ends when the first work starts **or at the first yes that opened an initiative**. An opening that asks too
+   much still fails: two questions before that yes, a yes that opened nothing, a no, an answer that was taken out. An initiative
+   opened from the answer to the first message does not count, because the first message asks for no yes.
+2. **The notes are compared with the record.** Twice, the notes for the AI (`STATE_NOTES.md`) said that a question was open when the person had
+   already answered it, and no tool looked. The notes now have one line for it, `- Open calls: #12, #15` (or `none`), and
+   `check.py flow` warns when a call on that line no longer waits: which one, since when, and what to do. It is a warning: the check
+   still passes.
+3. **Changing the kit does not break its tests.** The tests copied the whole folder, with the files of the project in it. In a changed copy of
+   0.9.2 that we made, 86 of the 212 tests did not pass. Now they copy only the list of `tools/package.py` and look only at the files of the kit. The
+   tests that quote the words of the page read them as they came out (`tools/tests/words.json`), so you can write the page in your own
+   words. What is yours is said as "did not run: ... changed here", and nothing fails. In the kit itself the same difference is a
+   mistake, and `verify.py` fails.
+
+## What this version still does not guarantee
+
+- **Only that line of the notes is read.** An open question written anywhere else in the notes, or in a sentence, is not seen; nor is a number
+  without `#`, or one after the first words of the line ("#15, after #12" reads only 15). A project started with an older kit does not
+  have the line: add it. And the warning does not say when an open call is missing from the line.
+- The AI has to run `check.py` to see the warning. It is also on the page, in the part for whoever looks after the method.
+- An opening that calls the person about the page with what we will build before starting that work (`--stage page`) is still two
+  questions before the first yes, and it fails. The two commands are in `AGENTS.md`, "The entry gate".
+- **Correcting the answer that ended the opening opens it again.** If that yes was recorded wrong and you take it out, the opening ends at
+  the new one. If you had already asked a second question, `check.py opening` fails and stays that way, unless some work had started before
+  that question. It was already so in 0.9.2.
+- A yes that ends the opening is what the record says. The kit does not see who wrote it.
+- If you change more than words and colours (a part of the page taken out, the code of a tool, a sentence of `AGENTS.md` or of a template that a test looks
+  for), a test may fail, and it says which. Without Playwright, nobody looks at the page you changed.
+- **The kit is still made for an empty folder.** There is no path for a project that already exists: what the kit would overwrite, where the AI may write, where to
+  keep your own rules. That installation did it by hand.
+- **No person has used 0.9.3 yet.** It has the kit's own tests, with mistakes planted on purpose to see them fail. It was not tried in the project
+  that found the three problems, and no run was made with it.
+
+## A project that started with 0.9.1 or 0.9.2
+
+The same as in the last part of the next section: copy the files of the kit over, never the ones of the project. The records do not change. Then put the
+line `- Open calls: none` (or the numbers) in your `STATE_NOTES.md`.
+
+---
+
 # From kit 0.9.1 to 0.9.2: say only what is known, and put it in sight
 
 A person from outside tested 0.9.1, with an AI playing both the person and the AI at work. It is a test of the kit, not a person using

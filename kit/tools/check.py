@@ -11,9 +11,9 @@ All together: 1 if any failed; else 2 if any did not run; else 0.
 |---|---|
 | snapshot  | a call recorded without the whole snapshot (now, next gate, cost, then, forecast) or without the page |
 | forecast  | a stage started with no forecast and base (or no reason for having none); a stage ended without forecast, actual and difference |
-| opening   | more than one call before the first work starts; a blank of a template left empty (<...>, HH:MM, XX%) in a project file (tools/call.py looks for it before it records anything; what is between backticks is not a blank); a session with calls whose session_start has neither the message that opened it nor the reason |
+| opening   | more than one call before the opening ends (the first work starts, or the first yes that opened an initiative); a blank of a template left empty (<...>, HH:MM, XX%) in a project file (tools/call.py looks for it before it records anything; what is between backticks is not a blank); a session with calls whose session_start has neither the message that opened it nor the reason |
 | attention | an answer without attention_min or helped (empty on purpose is fine); a decision on a call with no answer before it; a delivery that went in with no yes about it |
-| flow      | a coordination stage that is neither opening nor closing; work started with no plan reading; STATE.md longer than one screen, or without its lines; a spike without "worth it?"; the page before the environment; an epic started with an "unknown"; an "unknown" settled with no decision of the person |
+| flow      | a coordination stage that is neither opening nor closing; work started with no plan reading; STATE.md longer than one screen, or without its lines; a spike without "worth it?"; the page before the environment; an epic started with an "unknown"; an "unknown" settled with no decision of the person. Only an alert: a call that the line "- Open calls:" of STATE_NOTES.md still has and that no longer waits |
 | origin    | an initiative, an epic or a spike without the person's decision it came from; a role without its 4 answers |
 | person    | an event of the person without the quoted message, in echo or without who; with the receipt: a message that is not in it. Without the receipt: 2 |
 
@@ -283,17 +283,34 @@ def check_forecast(root: Path, events: list[dict]) -> Result:
     return res
 
 
+def first_yes(events: list[dict]) -> dict | None:
+    """The first answer that was a yes and opened an initiative that still counts. The first message, a stop and the limits ask for no
+    yes. A decision with no number of a call is tied to the answer made of the same message."""
+    bad = ev.invalidated(events)
+    good, messages = ev.effective(events), messages_recorded(events, set(bad))
+    calls = {c["id"] for c in good if c["type"] == "call" and ev.needs_yes(c)}
+    answers = [e for e in good if e["type"] == "answer" and e.get("answers") in calls and e.get("approved") is not False]
+    for answer in answers:
+        together = next((group for group in messages if answer in group), [])
+        born = {e["id"] for e in good if e["type"] == "decision" and
+                (e.get("answers") == answer["answers"] or e.get("answers") is None and e in together)}
+        if any(e["type"] == "initiative" and e.get("decision") in born and ev.refused_decision(events, e["decision"]) is None for e in good):
+            return answer
+    return None
+
+
 def check_opening(root: Path, events: list[dict]) -> Result:
     res = Result("opening")
     first_work = next((e for e in events if e["type"] == "stage_start" and e["role"] != "coordination"), None)
-    before = [e for e in events if e["type"] == "call" and (first_work is None or e["id"] < first_work["id"])]
+    ends = [e["id"] for e in (first_work, first_yes(events)) if e]  # after either of them, a question is of a project under way
+    before = [e for e in events if e["type"] == "call" and (not ends or e["id"] < min(ends))]
     # besides the first one, ONE call about a file in roles/ is fine (the new role the person asked for)
     role = next((c for c in before[1:] if (c.get("ref") or "").startswith("roles/")), None)
     if role is not None and len(before) <= 2:
         res.notes.append(f"call #{role['id']} is the new role the person asked for ({role['ref']})")
         before = [c for c in before if c is not role]
     if len(before) > 1:
-        res.problems.append(f"{len(before)} calls before the first work starts (the opening is one call): "
+        res.problems.append(f"{len(before)} calls before the first work starts or the first yes that opened an initiative (the opening is one call): "
                             + ", ".join(f"#{c['id']}" for c in before))
     res.problems += file_blanks(root)
     for e in events:
@@ -332,6 +349,35 @@ def check_attention(root: Path, events: list[dict]) -> Result:
                 res.problems.append(f"#{e['id']}, {e.get('item')} went in, but {why}")
     res.notes.append(f"{len(answers)} answers with attention and help" if answers else "no answer yet")
     return res
+
+
+OPEN_CALLS = re.compile(r"^[ \t]*(?:[-*][ \t]+)?\**open calls?\**:\**[ \t]*(.*)$", flags=re.I | re.M)
+ONE_CALL = re.compile(r"(?:[\s,;]|(?:and|e|calls?)\b)*#(\d+)(?!\w)", flags=re.I)
+
+
+def stale_open_calls(root: Path, events: list[dict]) -> list[str]:
+    """One sentence per call that the line "- Open calls: #12, #15" of STATE_NOTES.md still has, and that no longer waits. It reads only the
+    numbers at the start of that line, up to the first thing that is not one: free text is not read, here or anywhere in the file."""
+    path = root / "STATE_NOTES.md"
+    try:
+        text = strip_comments(ev.read_text(path, path.name)) if path.is_file() else ""
+    except ev.NotRun:
+        return []  # the check `opening` says that it cannot be read
+    text = re.sub(r"^(```|~~~).*?^\1", "", text, flags=re.S | re.M)
+    named: list[int] = []
+    for rest in OPEN_CALLS.findall(text):
+        at = 0
+        while m := ONE_CALL.match(rest, at):
+            named.append(int(m.group(1)))
+            at = m.end()
+    calls, waiting = {e["id"] for e in events if e["type"] == "call"}, {c["id"] for c in ev.open_calls(events)}
+    out = []
+    for n in dict.fromkeys(x for x in named if x in calls and x not in waiting):
+        gone = ev.invalidated(events).get(n)
+        closed = gone or next(e for e in ev.effective(events) if e["type"] in ("answer", "decision") and e.get("answers") == n)
+        out.append(f"alert: STATE_NOTES.md says that call #{n} is open, and it was {'taken out' if gone else 'answered'} on "
+                   f"{ev.short_time(closed['time'])} (#{closed['id']}): take it out of the line \"Open calls\", or write none")
+    return out
 
 
 def check_flow(root: Path, events: list[dict]) -> Result:
@@ -395,6 +441,7 @@ def check_flow(root: Path, events: list[dict]) -> Result:
                                 f"{STATE_MAX_LINES} lines and {STATE_MAX_WORDS} words (the rest goes in STATE_NOTES.md)")
         else:
             res.notes.append(f"STATE.md in one screen ({len(lines)} lines, {words} words)")
+    res.alerts += stale_open_calls(root, events)
     for dec_id, stages in meterless.items():
         res.notes.append(f"{len(stages)} {'stage' if len(stages) == 1 else 'stages'} with no plan reading, by decision "
                          f"#{dec_id} of the person: the cost is not measured")

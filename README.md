@@ -46,19 +46,20 @@ answer you never gave. What it does is show you each answer recorded as yours (t
 300 characters).
 
 These steps are for a new project. In a folder that already has a project, ask your AI first what the kit would overwrite (it has its own
-`README.md`, `AGENTS.md` and `.gitignore`).
+`README.md`, `AGENTS.md` and `.gitignore`). There is no path made for that case yet: the one installation we know of took almost 5 hours.
 
 ## What we know so far
 
 | | |
 |---|---|
 | Runs written down, kits 0.1 to 0.7 | 15, with 82 calls to the gate (median 5 per run) |
-| This version, 0.9.2 | new, and no person has used it yet. It went through three simulated runs, each with a different Claude model as the AI at work and another AI as the person: two delivered, the smallest model didn't ([the details](runs/README.md#kit-092-on-24-december-three-simulated-runs)). A test from outside found four things in 0.9.1: this one fixes three and puts the fourth in sight, an answer made up by the AI ([what changed](kit/CHANGES.md)) |
-| The version before, 0.9.1 | AIs played the person: 6 projects started, one small script taken to the end. Two AIs that didn't write it reviewed it, and we fixed what they found. No person has taken a project to the end with it ([the details](runs/README.md#kit-091-on-20-december)) |
+| This version, 0.9.3 | new, and no person has used it yet. It fixes three things found by someone who installed 0.9.1 in a project that already existed, and has only the kit's own tests: no run was made with it ([what changed](kit/CHANGES.md)) |
+| The version before, 0.9.2 | no person has used it. It went through three simulated runs, each with a different Claude model as the AI at work and another AI as the person: two delivered, the smallest model didn't ([the details](runs/README.md#kit-092-on-24-december-three-simulated-runs)). A test from outside found four things in 0.9.1: 0.9.2 fixes three and puts the fourth in sight, an answer made up by the AI |
+| Before that, 0.9.1 | AIs played the person: 6 projects started, one small script taken to the end. Two AIs that didn't write it reviewed it, and we fixed what they found. No person has taken a project to the end with it ([the details](runs/README.md#kit-091-on-20-december)) |
 | Runs with 0.9 | 2, the same small app with two AIs. On Gemini it went from start to finish and the author accepted it. On Codex the page was delivered and one part was left out, after three failed tries: the AI stopped and asked |
 | Where the clock went in those two | 217 of 272 minutes, and 181 of 281, waiting for an answer |
 | Minutes of a person's attention | not measured |
-| People from outside who have used the kit | one, with 0.9. That person got stuck in the first conversation, and 0.9.1 was born from it. Another person tested 0.9.1 with an AI playing both sides: it counts as a test, not as a person using it |
+| People from outside who have used the kit | one, with 0.9. That person got stuck in the first conversation, and 0.9.1 was born from it. Another person tested 0.9.1 with an AI playing both sides: it counts as a test, not as a person using it. The installation of 0.9.1 in a project that already existed (almost 5 hours) isn't counted here either: the person who will use it hasn't used it yet |
 
 One person, his own projects, and an AI answering many of the calls in his place. There is no comparison with working
 without the kit. The finding worth reading first: an agent once approved its own work at the gate, and every check we had
@@ -69,7 +70,7 @@ table, run by run.
 
 | Folder or file | What it has |
 |---|---|
-| [`kit/`](kit/) | the kit, version 0.9.2: the folder you copy |
+| [`kit/`](kit/) | the kit, version 0.9.3: the folder you copy |
 | [`en/guide.md`](en/guide.md) | how to use it, step by step |
 | [`en/article.md`](en/article.md) | what the gate is, whose ideas it stands on, what is new, what went wrong |
 | [`SOURCES.md`](SOURCES.md) | where each number comes from, and how much of each source was read |

@@ -1,6 +1,6 @@
 # Human at the Gate: the guide
 
-**For kit 0.9.2** · December 2026 · [Versão em português](../pt-BR/guide.md) · [The article](article.md)
+**For kit 0.9.3** · December 2026 · [Versão em português](../pt-BR/guide.md) · [The article](article.md)
 
 This guide shows how to use the kit, step by step, with two examples: a small app and a pile of paperwork. You don't
 need to program to follow it.
@@ -152,12 +152,12 @@ Changing the screen doesn't approve anything in the project.
 
 ![The path of a finished project, newest on top: the request, the decision on what to build, the delivery, the decision to accept it, the end](../images/finished-run-path.png)
 
-*The page in Portuguese, the language of that run. Read it from the bottom: the request, the decision on what to build,
-the delivery, the decision to accept it, the end.*
+*Read it from the bottom: the request, the decision on what to build, the delivery, the decision to accept it, the end. The run
+was in Portuguese; this is the same page with its content translated, made again with version 0.9.3.*
 
 A script that adds up the month's spending, with an AI in the role of the person and invented data: 3 calls and 19 minutes on
-the clock, 6 of them waiting. After it the kit was reviewed twice and fixed; this is the version from before.
-[The article](article.md#one-project-start-to-finish) shows its Gate too, and says in one line what each thing on the page is.
+the clock, 6 of them waiting. It ran on an early 0.9.1; after it the kit was reviewed twice and fixed.
+[The article](article.md#one-project-start-to-finish) shows its decisions too, and says in one line what each thing on the page is.
 
 ## Stopping and coming back
 
@@ -338,9 +338,11 @@ to obey it, and to show you the sentence. That lowers the risk and doesn't end i
 
 ## What we don't know yet
 
-Version 0.9.2 is new, and no person has used it yet. It went through three simulated runs, each with a different Claude model as the AI at work
+Version 0.9.3 is new, and no person has used it yet. One person installed 0.9.1 in a project that already existed, in almost 5 hours; the
+person who will use it hasn't used it yet. This version fixes three things that installation found, and has only the kit's own tests.
+Version 0.9.2 went through three simulated runs, each with a different Claude model as the AI at work
 and another AI as the person: two delivered, the smallest model didn't. A test from outside found four things in 0.9.1 (in it, an AI played
-both sides): this version fixes three and puts the fourth in sight, an answer made up by the AI. With 0.9.1, an AI playing the person took one small script to the end, and no person has done it. Version 0.9 has been through two measured runs; the 15
+both sides): 0.9.2 fixes three and puts the fourth in sight, an answer made up by the AI. With 0.9.1, an AI playing the person took one small script to the end, and no person has done it. Version 0.9 has been through two measured runs; the 15
 before them used versions 0.1 to 0.7, with the author, AIs answering in his place and one AI playing a person.
 [The article](article.md#what-15-runs-showed) says how they ended. One person from outside used 0.9 and got stuck in the first
 conversation; 0.9.1 was born from that. We don't know how many minutes of attention a project takes, or whether the same work would go

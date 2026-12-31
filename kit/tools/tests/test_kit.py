@@ -10,11 +10,13 @@ import json
 import os
 import re
 import shlex
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 import zipfile
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
@@ -38,6 +40,21 @@ import state  # noqa: E402
 import verify  # noqa: E402
 
 LANGS = ("en", "pt-BR")
+INSIDE = "HATG_TESTS_INSIDE"  # the tests of a changed kit, run by a test: they do not start another round
+KIT_FILES = [*package.FILES, "tools/cases.tsv", "tools/run_tests.py", *sorted(p.relative_to(KIT).as_posix() for p in (TOOLS / "tests").glob("*.*"))]
+
+# Many tests quote the words of the page. A project may change them: the tests then read the words as they came out (tools/tests/words.json),
+# with the new keys of the project, and TestWords looks at the project's own.
+OWN_WORDS = state.all_words
+RELEASED_WORDS = json.loads((TOOLS / "tests" / "words.json").read_text(encoding="utf-8"))
+_quoted = mock.patch.object(state, "all_words", lambda: {lang: {**OWN_WORDS().get(lang, {}), **RELEASED_WORDS.get(lang, {})}
+                                                         for lang in {**RELEASED_WORDS, **OWN_WORDS()}})
+
+
+def setUpModule():
+    if OWN_WORDS() != RELEASED_WORDS:
+        _quoted.start()
+        unittest.addModuleCleanup(_quoted.stop)
 
 
 def quiet(fn, *args):
@@ -49,6 +66,14 @@ def quiet(fn, *args):
 
 def text_of(rel: str) -> str:
     return (KIT / rel).read_text(encoding="utf-8")
+
+
+def readme() -> str:
+    """The README of the kit. A project that already existed keeps its own: what the test says of the kit's did not run there."""
+    text = text_of("README.md")
+    if not text.startswith("# Human at the Gate"):
+        raise unittest.SkipTest("README.md here is the one of the project, not of the kit")
+    return text
 
 
 def second_message(lang: str) -> str:
@@ -1219,14 +1244,6 @@ class TestPackage(unittest.TestCase):
         with self.assertRaises(ValueError):
             package.files(project.root)
 
-    def test_the_list_of_the_zip_is_the_whole_kit(self):
-        """In the folder of the kit (not in a project), a new file that nobody put in the list fails here."""
-        if (KIT / "events.jsonl").exists():
-            self.skipTest("this is a project")
-        here = [p.relative_to(KIT).as_posix() for p in KIT.rglob("*") if p.is_file() and "__pycache__" not in p.parts]
-        kept_out = ("tools/tests/", "tools/cases.tsv", "tools/run_tests.py", "gate.html", "gate_files/", "measure.db")
-        self.assertEqual(sorted(x for x in here if not x.startswith(kept_out)), sorted(package.FILES))
-
     def test_the_tests_depend_on_nothing_outside_the_kit(self):
         source = Path(__file__).read_text(encoding="utf-8") + Path(sample.__file__).read_text(encoding="utf-8")
         self.assertNotIn("KIT.parent" + " /", source)
@@ -1383,7 +1400,7 @@ class TestLinks(Base):
 
 class TestWords(Samples):
     def test_the_same_keys_in_every_language(self):
-        words = state.all_words()
+        words = OWN_WORDS()
         self.assertTrue(set(LANGS) <= set(words))  # a project may add its own language
         for lang, others in words.items():
             self.assertEqual(set(words["en"]), set(others), lang)
@@ -1399,10 +1416,10 @@ class TestWords(Samples):
                          ("gate.py", "state.py", "call.py", "reading.py", "page/page.html"))
         dynamic = ("filter_", "tab_", "t_", "now_", "q_", "line_", "rec_", "undo_", "item_", "role_", "degree_", "how_", "cost_", "plan_",
                    "attention_", "class_")
-        for key in state.all_words()["en"]:
+        for key in OWN_WORDS()["en"]:
             self.assertTrue(key in source or key.startswith(dynamic), key)
         for key in re.findall(r"\bW\.(\w+)", text_of("tools/page/page.html")):
-            self.assertIn(key, state.all_words()["en"])
+            self.assertIn(key, OWN_WORDS()["en"])
 
     def test_the_project_chooses_the_language(self):
         root = self.roots["en", "first_day"]
@@ -1418,7 +1435,7 @@ class TestWords(Samples):
 
     def test_the_words_of_the_page_never_use_method_words(self):
         allowed = {"chat_audit"}  # the last line of the chat, for whoever audits
-        for lang, words in state.all_words().items():
+        for lang, words in OWN_WORDS().items():
             for key, text in words.items():
                 if key not in allowed and not key.startswith("m_"):  # m_: the part for whoever looks after the method
                     self.assertEqual(state.method_words(text, files=False), [], f"{lang} {key}")
@@ -1430,6 +1447,17 @@ class TestWords(Samples):
         self.assertIn("**Preciso de você em 2 coisas.**", out)
         self.assertIn("Dá para voltar?", out)
         self.assertNotIn("Can you", out)
+
+    def test_the_words_of_the_project_itself_make_a_page_that_works(self):
+        """Only where they were changed: with the words as they came out, the sample pages of the other tests are this one."""
+        if OWN_WORDS() == RELEASED_WORDS:
+            return
+        with mock.patch.object(state, "all_words", OWN_WORDS), tempfile.TemporaryDirectory() as tmp:
+            roots = [sample.write_project(Path(tmp) / lang, "full", lang) for lang in LANGS]
+            for root in roots:
+                self.assertTrue(check.only_missing_receipt(check.run(root)), [r.line() for r in check.run(root)])
+            if not screen.no_browser():
+                self.assertEqual(screen.check([(root.name, root / "gate.html") for root in roots]), [])
 
 
 class TestFirstDay(Samples):
@@ -1444,7 +1472,7 @@ class TestFirstDay(Samples):
                 self.assertIn(f"W.{key}", self.pages[lang, "first_day"])
         start = "Read AGENTS.md and start."
         self.assertIn(start, state.all_words()["en"]["first_start"])
-        self.assertIn(start, text_of("README.md"))
+        self.assertIn(start, readme())
         self.assertIn("AGENTS.md", state.all_words()["pt-BR"]["first_start"])
 
     def test_the_page_is_one_file_with_no_network(self):
@@ -2266,19 +2294,19 @@ class TestWhatWasRecordedAsSaid(At):
         for lang, limit in (("en", "cannot stop an AI from writing an answer you never gave"), ("pt-BR", "não impedem uma IA de escrever uma resposta que você não deu")):
             w = state.all_words()[lang]
             self.assertIn(limit, w["said_receipt"])
-            self.assertNotRegex(w["said_receipt"] + second_message(lang) + text_of("README.md"), r"not depend on (the AI|me)|não depende d[ae] (IA|mim)")
+            self.assertNotRegex(w["said_receipt"] + second_message(lang) + readme(), r"not depend on (the AI|me)|não depende d[ae] (IA|mim)")
             self.assertIn("300", w["ai_gate_p"] + w["said_cut"])
             self.assertNotRegex(w["ai_gate_p"], r"The AI never answers for you|A IA nunca responde por você")
         for lang, words in (("en", ("your own receipt", "on a phone it has not been tested")), ("pt-BR", ("o seu próprio recibo", "no celular ainda não foi testado"))):
             for x in words:
                 self.assertIn(x, " ".join(second_message(lang).split()))
-        start = text_of("README.md").split("*From here down, the technical part")[0]
+        start = readme().split("*From here down, the technical part")[0]
         for x in ("Your own receipt", "tools/receipt.py --file", "check.py person --receipts", "phone"):
             self.assertIn(x, start)
 
     def test_the_commands_of_the_receipt_work_as_written(self):
         """The two lines of the README, with one message really sent and one invented."""
-        lines = re.findall(r"^python tools/(receipt|check)\.py (.+)$", text_of("README.md"), flags=re.M)
+        lines = re.findall(r"^python tools/(receipt|check)\.py (.+)$", readme(), flags=re.M)
         self.assertEqual([x[0] for x in lines], ["receipt", "check", "check"])
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.p.root)
@@ -2359,7 +2387,7 @@ class TestEachLineOfTheReceipt(At):
             self.assertIn("“ok, go”", out)
         self.sign("ok, go", first, second)  # with the numbers, there is no doubt
         self.assertIn("Todas estão no seu recibo.", self.checked("pt-BR")[1])
-        self.assertIn("If two questions were waiting", text_of("README.md").split("*From here down")[0])
+        self.assertIn("If two questions were waiting", readme().split("*From here down")[0])
 
     def test_an_answer_recorded_again_needs_no_second_line(self):
         call_id = self.asked()
@@ -2433,28 +2461,388 @@ class TestAProjectOf091(At):
             self.assertEqual(self.p.check(name).code, 0, self.p.check(name).line())
 
 
-class TestKit(unittest.TestCase):
-    def test_the_version(self):
-        self.assertEqual(ev.KIT_VERSION, "0.9.2")
-        for rel in ("AGENTS.md", "README.md"):
-            self.assertIn("kit 0.9.2", text_of(rel))
+# ---------- new in 0.9.3: what a project that already existed found ----------
+
+
+class TestTheOpeningEnds(Base):
+    """The opening is one call, and it ends when the first work starts or at the first yes that opened an initiative. The next
+    questions belong to a project under way; an opening that asks too much still fails."""
+
+    def ask(self, text: str = "Approve the plan for what is already here", ref: str = "PLAN.md") -> int:
+        self.recorded(self.p.call(cls="B", ref=ref, text=text))
+        return self.p.last()["id"]
+
+    def yes(self, call_id: int, message: str = "yes, start with the list") -> int:
+        self.p.answer(call_id, message, decide=True)
+        return self.p.last()["id"]
+
+    def asked_and_opened(self) -> int:
+        """One call, a yes, and the initiative that came from it: no stage has started. Returns the id of the decision."""
+        decision = self.yes(self.ask())
+        self.ok(self.p.initiative(decision))
+        return decision
+
+    def code(self) -> int:
+        return self.p.check("opening").code
+
+    def test_the_second_question_of_a_project_under_way_passes(self):
+        self.asked_and_opened()
+        for text in ("Choose the day", "Choose the colour", "Say until when"):
+            self.ok(self.p.call(cls="B", ref="X.md", text=text))  # 0.9.2 recorded it and said that the opening had failed
+            self.p.answer(self.p.last()["id"], f"fine: {text}")
+        self.assertEqual(self.code(), 0, self.p.check("opening").line())
+
+    def test_the_second_question_still_passes_when_the_work_starts_after_it(self):
+        """The usual way of a project that already existed: the yes, another question, and only then the work."""
+        self.asked_and_opened()
+        self.ask("Choose the day")
+        self.p.answer(self.p.last()["id"], "Friday")
+        self.ok(self.p.environment())
+        self.ok(self.p.add("stage_start", "product", "--stage", "page", "--remaining", "90", "--text", "the page"))
+        self.assertEqual(self.code(), 0, self.p.check("opening").line())
+
+    def test_it_ends_at_the_first_yes_and_not_at_the_last(self):
+        self.asked_and_opened()
+        self.ok(self.p.initiative(self.yes(self.ask("Approve the second list"), "yes, that one too"), "INI-02"))
+        self.assertEqual(self.code(), 0, self.p.check("opening").line())
+
+    def test_two_questions_before_the_yes_still_fail(self):
+        first, second = self.ask(), self.ask("Choose the colour")
+        self.ok(self.p.initiative(self.yes(first)))
+        self.yes(second, "blue")
+        self.ask("Choose the day")
+        res = self.p.check("opening")
+        self.assertEqual(res.code, 1)
+        self.assertIn(f"2 calls before the first work starts or the first yes that opened an initiative (the opening is one call): #{first}, #{second}",
+                      res.line())  # and not the third one
+
+    def test_a_yes_that_opened_no_initiative_does_not_end_it(self):
+        self.yes(self.ask())
+        self.ask("Choose the day")
+        self.assertEqual(self.code(), 1)
+
+    def test_a_no_does_not_end_it(self):
+        call_id = self.ask()
+        self.p.answer(call_id, "no, not like this", "--approved", "no", decide=True)
+        self.refused(self.p.initiative(self.p.last()["id"]), "is a no")
+        self.p.raw(id=self.p.last()["id"] + 1, type="initiative", role="product", initiative="INI-01", decision=self.p.last()["id"])  # by hand
+        self.ask("Choose the day")
+        self.assertEqual(self.code(), 1)
+
+    def test_an_initiative_from_the_first_message_does_not_end_it(self):
+        """The first message asks for no yes. If it could end the opening, no opening would ever ask too much."""
+        self.ok(self.p.initiative(self.p.opening()))
+        self.ask()
+        self.assertEqual(self.code(), 1)
+
+    def test_a_decision_without_the_number_of_the_call_counts_by_its_message(self):
+        said = "yes, start with the list"
+        self.p.answer(self.ask(), said)
+        self.ok(self.p.add("decision", "person", "--who", "person", "--message", said, "--text", "start with the list"))
+        self.ok(self.p.initiative(self.p.last()["id"]))
+        self.ask("Choose the day")
+        self.assertEqual(self.code(), 0)
+        other = Project()  # a decision that came from no answer is not a yes to a call
+        self.addCleanup(other.tmp.cleanup)
+        self.p = other
+        self.p.answer(self.ask(), "yes")
+        self.ok(self.p.add("decision", "person", "--who", "person", "--message", "by the way, blue", "--text", "blue"))
+        self.ok(self.p.initiative(self.p.last()["id"]))
+        self.ask("Choose the day")
+        self.assertEqual(self.code(), 1)
+        self.ok(self.p.add("decision", "person", "--who", "person", "--message", "yes", "--text", "yes"))  # after a new call, it is another "yes"
+        self.ok(self.p.initiative(self.p.last()["id"], "INI-02"))
+        self.assertEqual(self.code(), 1)
+
+    def test_what_was_taken_out_does_not_end_it(self):
+        for kind in ("answer", "decision", "initiative"):
+            with self.subTest(kind):
+                self.p = Project()
+                self.addCleanup(self.p.tmp.cleanup)
+                self.asked_and_opened()
+                self.ask("Choose the day")
+                self.assertEqual(self.code(), 0)
+                gone = next(e["id"] for e in self.p.events() if e["type"] == kind)
+                self.ok(self.p.add("invalidate", "coordination", "--ids", str(gone), "--reason", "recorded wrong"))
+                self.assertEqual(self.code(), 1)
+
+    def test_a_yes_that_was_really_a_no_does_not_end_it(self):
+        """The answer was corrected; the decision and the initiative that came from the wrong one were left behind."""
+        self.asked_and_opened()
+        self.ok(self.p.add("invalidate", "coordination", "--ids", "2", "--reason", "recorded wrong"))
+        self.p.answer(1, "no, not yet", "--approved", "no")
+        self.ask("Choose the day")
+        self.assertEqual(self.code(), 1)
+
+    def test_a_record_of_an_older_kit_that_did_not_say_yes_or_no(self):
+        self.asked_and_opened()
+        path = self.p.root / "events.jsonl"
+        path.write_text(path.read_text(encoding="utf-8").replace(', "approved": true', ""), encoding="utf-8")
+        self.assertFalse(any("approved" in e for e in self.p.events()))
+        self.ask("Choose the day")
+        self.assertEqual(self.code(), 0)
+
+
+class TestTheNotesAndTheRecord(Base):
+    """The line "- Open calls:" of STATE_NOTES.md against the record: a warning, never a failure, and never about free text."""
+
+    def setUp(self):
+        super().setUp()
+        self.first, self.second = self.ask("Approve the list"), self.ask("Choose the day")
+
+    def ask(self, text: str) -> int:
+        self.recorded(self.p.call(cls="B", ref="X.md", text=text))
+        return self.p.last()["id"]
+
+    def said(self, notes: str) -> str:
+        """What the check says of these notes, only if it warns. It passes with or without the warning."""
+        self.p.write("STATE_NOTES.md", "# Notes\n\n" + notes + "\n")
+        res = self.p.check("flow")
+        self.assertEqual(res.code, 0, res.line())
+        return "; ".join(x for x in res.alerts if "STATE_NOTES.md" in x)
+
+    def test_an_answered_call_that_the_notes_still_call_open(self):
+        line = f"- Open calls: #{self.first}, #{self.second}"
+        self.assertEqual(self.said(line), "")  # both wait
+        self.p.answer(self.first, "it is good")
+        out = self.said(line)
+        self.assertIn(f"alert: STATE_NOTES.md says that call #{self.first} is open, and it was answered on ", out)
+        self.assertIn(f"(#{self.p.last()['id']})", out)
+        self.assertIn("take it out of the line \"Open calls\", or write none", out)
+        self.assertNotIn(f"#{self.second}", out)
+        self.p.answer(self.second, "Friday")
+        self.assertEqual(self.said(line).count("alert:"), 2)
+        for same in (f"* **Open calls:** #{self.first} and #{self.second}", f"Open call: call #{self.first}; call #{self.second}",
+                     f"  - open calls: #{self.first} #{self.second}."):
+            self.assertEqual(self.said(same).count("alert:"), 2, same)
+        self.assertEqual(self.said("- Open calls: none"), "")
+
+    def test_it_is_said_by_the_command_and_changes_no_exit(self):
+        self.p.answer(self.first, "it is good")
+        self.said(f"- Open calls: #{self.first}")
+        code, out = quiet(check.main, ["--root", str(self.p.root), "flow"])
+        self.assertEqual(code, 0)
+        self.assertIn("flow: passed", out)
+        self.assertIn(f"call #{self.first} is open, and it was answered", out)
+
+    def test_an_answer_taken_out_opens_the_call_again(self):
+        self.p.answer(self.first, "it is good")
+        self.ok(self.p.add("invalidate", "coordination", "--ids", str(self.p.last()["id"]), "--reason", "recorded wrong"))
+        self.assertEqual(self.said(f"- Open calls: #{self.first}"), "")
+
+    def test_a_call_taken_out_does_not_wait(self):
+        self.ok(self.p.add("invalidate", "coordination", "--ids", str(self.first), "--reason", "asked wrong"))
+        out = self.said(f"- Open calls: #{self.first}")
+        self.assertIn(f"call #{self.first} is open, and it was taken out on ", out)
+
+    def test_what_is_not_the_line_is_never_a_warning(self):
+        self.p.answer(self.first, "it is good")
+        a, b = self.first, self.second
+        for fine in (f"- Open calls: none (the last one, #{a}, was answered)", f"- Open calls: #{b} (it depends on #{a})", f"- Open calls: #{b}, after #{a}",
+                     f"- call #{a} is no longer open", f"- Do not open call #{a} again", f"- The open calls: see #{a}", "- Open calls:",
+                     f"<!--\n- Open calls: #{a}\n-->", f"```\n- Open calls: #{a}\n```", "- Open calls: 1, 2", "- Open calls: #999",
+                     f"- Open calls: #{self.p.last()['id']}", f"- Open calls: #{a}00"):
+            self.assertEqual(self.said(fine), "", fine)
+
+    def test_the_template_has_the_line_and_the_instructions_say_it(self):
+        self.assertRegex(text_of("templates/STATE_NOTES.md"), r"(?m)^- Open calls: none$")
+        self.assertIn("- Open calls: #12", text_of("AGENTS.md"))
+
+
+# ---------- the kit as it came out: outside the kit's own folder, a difference here is the project's right ----------
+
+
+class TestAsReleased(unittest.TestCase):
+    """In the folder of the kit, a difference is a mistake: tools/verify.py fails (it looks for "changed here"). In a kit that was changed
+    for a project, it is said and nothing fails."""
+
+    def setUp(self):
+        if (KIT / "events.jsonl").exists():
+            self.skipTest("this is a project")
+
+    def same(self, different: list[str], what: str) -> None:
+        if different:
+            more = f" and {len(different) - 8} more" if len(different) > 8 else ""
+            self.skipTest(f"changed here: {what}: {', '.join(different[:8])}{more}")
+
+    def test_the_list_of_the_zip_is_the_whole_kit(self):
+        here = [p.relative_to(KIT).as_posix() for p in KIT.rglob("*") if p.is_file() and "__pycache__" not in p.parts]
+        kept_out = ("tools/tests/", "tools/cases.tsv", "tools/run_tests.py", "gate.html", "gate_files/", "measure.db")
+        self.same(sorted(set(x for x in here if not x.startswith(kept_out)) - set(package.FILES)),
+                  "files that are not in the list of tools/package.py (of your project: fine; of the kit: put them there)")
+
+    def test_the_words_of_the_page_are_the_released_ones(self):
+        own = OWN_WORDS()
+        self.same(sorted(f"{lang} {key}" for lang in {*own, *RELEASED_WORDS} for key in {**own.get(lang, {}), **RELEASED_WORDS.get(lang, {})}
+                         if own.get(lang, {}).get(key) != RELEASED_WORDS.get(lang, {}).get(key)),
+                  "words of the page (in the kit itself, copy tools/page/words.json to tools/tests/words.json)")
 
     def test_the_kit_is_in_english(self):
         """File names in English, and no Portuguese in what the AI and whoever installs the kit read."""
         portuguese = re.compile(r"\b(?:não|você|projeto|pessoa|quando|também|então|está|são|uma|para)\b", flags=re.I)
         fine = {"templates/FIRST_MESSAGE.pt-BR.md", "templates/SECOND_MESSAGE.pt-BR.md", "tools/page/words.json", "tools/method_words.txt", "tools/tests/sample.py",
-                "tools/tests/test_kit.py", "CHANGES.md"}
-        for path in sorted(KIT.rglob("*")):
-            rel = path.relative_to(KIT).as_posix()
-            if not path.is_file() or "__pycache__" in rel or rel in fine or path.suffix not in (".md", ".py", ".html", ".tsv", ".json", ".conf", ".txt"):
-                continue
-            if rel == "gate.html" or rel.startswith("gate_files/"):
-                continue
+                "tools/tests/words.json", "tools/tests/test_kit.py", "CHANGES.md"}
+        found = []
+        for rel in KIT_FILES:
             self.assertRegex(rel, r"^[A-Za-z0-9_./-]+$")
-            lines = [x for x in path.read_text(encoding="utf-8").splitlines() if portuguese.search(x)]
+            if rel in fine or rel.endswith(".gitignore"):
+                continue
+            lines = [x for x in text_of(rel).splitlines() if portuguese.search(x)]
             lines = [x for x in lines if not re.search(r"para a pessoa|não se aplica|\|você\)", x, flags=re.I)]  # read from pt-BR files
             lines = [x for x in lines if "BREAK_WORDS" not in x and "porque|pois" not in x]
-            self.assertEqual(lines, [], rel)
+            found += [f"{rel}: {x.strip()}" for x in lines]
+        self.same(found, "a file of the kit with Portuguese")
+
+
+class TestAKitThatWasChanged(unittest.TestCase):
+    """The kit in a project that already existed: its files next to the kit's, another screen, a role and a rule of its own."""
+
+    def changed_kit(self, root: Path, project: bool) -> None:
+        for rel in KIT_FILES:
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(KIT / rel, root / rel)
+
+        def write(rel: str, text: str) -> None:
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(text, encoding="utf-8")
+
+        def change(rel: str, old: str, new: str) -> None:
+            text = (root / rel).read_text(encoding="utf-8")
+            self.assertIn(old, text)
+            write(rel, text.replace(old, new, 1))
+
+        write("README.md", "# A loja\n\nO projeto que já existia, com o README dele.\n")
+        write("src/loja.py", "print('olá')\n")
+        write("docs/visão geral.md", "# Visão geral\n\nA pessoa que cuida é uma só. `tools/antiga.py`\n")
+        write("tests/test_shop.py", "raise SystemExit('a test of the project, not of the kit')\n")
+        write("tools/antiga.py", "raise SystemExit('a tool of the project')\n")
+        write("templates/QUOTE.md", "# Orçamento de <cliente>\n\n`python tools/call.py --an-option-of-ours`\n")
+        write("roles/sales.md", "# Role: sales\n\n## The question it answers\n\nO cliente está bem?\n")  # the 4 answers are not there yet
+        write("AGENTS.md", (root / "AGENTS.md").read_text(encoding="utf-8")
+              + "\n## The rules of this project\n\n- Nunca escrever em `src/` sem o sim da pessoa: o código já existia.\n"
+              + "- Para somar o caixa: `python tools/antiga.py somar --tudo`.\n")
+        change("tools/page/page.html", "</style>", ".card{border-radius:3px}\n.shop{color:inherit}\n</style>")
+        words = json.loads((root / "tools/page/words.json").read_text(encoding="utf-8"))
+        for lang in words:  # every word of the page, said in another way
+            words[lang] = {k: v if k in ("lang_tag", "months") or k.startswith("date_") else re.sub(r"(?<!\S)[^\W\d_]{3,}(?!\S)", "shop", v)
+                           for k, v in words[lang].items()}
+        write("tools/page/words.json", json.dumps(words, ensure_ascii=False))
+        if project:
+            for name in ("STATE.md", "STATE_NOTES.md", "MILESTONES.md", "WHAT_WE_WILL_BUILD.md", "JOURNAL.md"):
+                write(name, "# Estado\n\n- Project: <a loja>\n- 2026-12-29 · done · a loja abriu\n")
+            write("gate.conf", "lang = pt-BR\nmeasure = yes\n")
+            write("epics/001-loja/CONTRACT.md", "# Epic 001: a loja\n")
+            write("events.jsonl", "")
+
+    def run_inside(self, project: bool, *names: str, encoding: str = "utf-8", more: dict[str, str] | None = None) -> str:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "the shop"
+            self.changed_kit(root, project)
+            for rel, text in (more or {}).items():
+                (root / rel).write_text(text, encoding="utf-8")
+            done = subprocess.run([sys.executable, "tools/run_tests.py", *names], cwd=root, capture_output=True, text=True, encoding=encoding,
+                                  errors="replace", env={**os.environ, INSIDE: "1", "PYTHONIOENCODING": encoding})
+            self.assertEqual(done.returncode, 0, (done.stdout + done.stderr)[-3000:])
+            return done.stdout
+
+    def test_the_tests_of_the_kit_pass_before_the_first_record_and_after(self):
+        if os.environ.get(INSIDE):
+            self.skipTest("already inside")
+        out = self.run_inside(False, "TestAsReleased", "TestKit", "TestPackage", "TestWords", "TestYourAI", "TestFirstDay")
+        for said in ("docs/visão geral.md", "en ai_", "AGENTS.md: - Nunca escrever"):  # said, and nothing failed
+            self.assertRegex(out, "did not run: .*changed here: .*" + re.escape(said))
+        self.assertNotIn("changed here", self.run_inside(True))  # all of them
+
+    def test_a_name_that_the_terminal_cannot_write_does_not_break_the_run(self):
+        """When a program reads the output, as an AI does, Windows often uses cp1252, which has no Japanese and no arrows."""
+        if os.environ.get(INSIDE):
+            self.skipTest("already inside")
+        out = self.run_inside(False, "TestAsReleased", encoding="cp1252", more={"docs/計画.md": "# 計画\n", "roles/product.md": "uma pessoa → um papel\n"})
+        self.assertIn("docs/??.md", out)
+        self.assertIn("uma pessoa ? um papel", out)
+        self.assertIn("docs/visão geral.md", out)  # what cp1252 has stays as it is
+
+    def test_only_the_files_of_the_kit_go_to_a_test_project(self):
+        project = Project()
+        self.addCleanup(project.tmp.cleanup)
+        here = sorted(p.relative_to(project.root).as_posix() for p in project.root.rglob("*") if p.is_file())
+        self.assertEqual(here, sorted(package.FILES))
+
+
+def code_and_prose(text: str) -> tuple[list[str], str]:
+    """The code of a text (the lines of a block, and what is between backticks, which may wrap) and the text without it."""
+    code: list[str] = []
+
+    def lines(m: re.Match) -> str:
+        code.extend(m["code"].splitlines())
+        return "\n\n"
+
+    def span(m: re.Match) -> str:
+        code.append(m["code"])
+        return " ` "
+
+    text = re.sub(r"^[ \t>]*(?P<fence>`{3,}|~{3,})[^\n]*\n(?P<code>.*?)(?:^[ \t>]*(?P=fence)[`~]*[ \t]*$|\Z)", lines, text, flags=re.M | re.S)
+    return code, re.sub(r"(?<!`)(?P<ticks>`+)(?!`)(?P<code>(?:(?!\n[ \t]*\n).)+?)(?<!`)(?P=ticks)(?!`)", span, text, flags=re.S)
+
+
+def wrong_commands(text: str) -> list[str]:
+    """The commands "python tools/..." of a text that would not run: a file, a subcommand, a check or an option that does not exist. Of
+    a tool of the project itself, only the file. The word after the file is a subcommand only in code (between backticks or in a block):
+    in a sentence, as in "Run python tools/check.py before you stop", it is the next word of the sentence."""
+    out, helps = [], {}
+
+    def help_of(fn, *args) -> str:
+        if (fn, args) not in helps:
+            with redirect_stderr(io.StringIO()):
+                code, said = quiet(fn, [*args, "--help"])
+            helps[fn, args] = said if code == 0 else ""
+        return helps[fn, args]
+
+    code, prose = code_and_prose(text)
+    found = [(*m, True) for part in code for m in re.findall(r"python3?\s+tools/([\w./-]+\.py)((?:(?!python3?\s+tools/).)*)", part, flags=re.S)]
+    found += [(*m, False) for m in re.findall(r"python3?[ \t]+tools/([\w./-]+\.py)([^`\n)]*)", prose)]
+    for tool, rest, in_code in found:
+        if not (TOOLS / tool).is_file():
+            out.append(f"tools/{tool} does not exist")
+            continue
+        if f"tools/{tool}" not in KIT_FILES:
+            continue
+        words = re.findall(r"^\s+([a-z][a-z_-]*)", rest)
+        if not in_code and words and (tool == "events.py" and not help_of(ev.main, *words) or tool == "check.py" and words[0] not in check.CHECKS):
+            if tool == "events.py":
+                continue  # its options are those of a subcommand, and here there is none
+            words = []
+        name = " ".join([f"tools/{tool}", *words])
+        if tool == "check.py" and set(words) - set(check.CHECKS) or tool == "events.py" and words and not help_of(ev.main, *words):
+            out.append(f"{name} does not exist")
+            continue
+        options = (help_of(ev.main, *words) if tool == "events.py" else help_of(call.main) if tool == "call.py"
+                   else (TOOLS / tool).read_text(encoding="utf-8"))
+        flags = re.findall(r"(?<!\S)--[a-z-]+", re.sub(r'"[^"]*"', "", rest))
+        out += [f"{name} has no option {flag}" for flag in flags if flag not in re.findall(r"--[a-z-]+", options)]
+    return out
+
+
+class TestRunTests(unittest.TestCase):
+    """How the tests are chosen: what is left out is said, and a choice with nothing in it did not run."""
+
+    def run_it(self, *args: str) -> tuple[int, str]:
+        done = subprocess.run([sys.executable, "tools/run_tests.py", *args], cwd=KIT, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        return done.returncode, done.stdout
+
+    def test_what_is_left_out_is_said(self):
+        self.assertEqual(self.run_it("TestVerify", "test_every_file_that_is_named_exists", "--without", "TestVerify"),
+                         (0, "tests: 1 passed, 1 left out (--without TestVerify)\n"))
+        self.assertEqual(self.run_it("test_every_file_that_is_named_exists"), (0, "tests: 1 passed\n"))
+        self.assertEqual(self.run_it("TestVerify", "--without", "TestVerify"), (2, "did not run: no test loaded\n"))
+        self.assertEqual(self.run_it("--without"), (2, "did not run: --without needs a name\n"))
+
+
+class TestKit(unittest.TestCase):
+    def test_the_version(self):
+        self.assertEqual(ev.KIT_VERSION, "0.9.3")
+        for rel in ("AGENTS.md", "README.md"):
+            self.assertIn("kit 0.9.3", readme() if rel == "README.md" else text_of(rel))
 
     def test_every_file_that_is_named_exists(self):
         for rel in ("AGENTS.md", "README.md", "roles/coordination.md", "measure/MEASURE.md", "gate/GATE.md"):
@@ -2462,15 +2850,37 @@ class TestKit(unittest.TestCase):
                 self.assertTrue((KIT / name).is_file(), f"{rel}: {name}")
 
     def test_the_commands_in_the_texts_are_valid(self):
-        """Each --flag written for a tool in the instructions exists in that tool."""
-        help_of = {}
-        for name, fn in (("call.py", call.main), ("gate.py", gate.main)):
-            help_of[name] = quiet(fn, ["--help"])[1]
-        help_of["events.py"] = quiet(ev.main, ["add", "--help"])[1] + quiet(ev.main, ["forecast", "--help"])[1] + quiet(ev.main, ["decisions", "--help"])[1]
-        for path in [KIT / "AGENTS.md", KIT / "README.md", *(KIT / "roles").glob("*.md"), *(KIT / "templates").rglob("*.md")]:
-            for tool, rest in re.findall(r"python tools/(\w+\.py)([^`\n]*)", path.read_text(encoding="utf-8")):
-                for flag in re.findall(r"(--[a-z-]+)", re.sub(r'"[^"]*"', "", rest)) if tool in help_of else []:
-                    self.assertIn(flag, help_of[tool], f"{path.name}: {tool} {flag}")
+        """Each command written for a tool in the instructions has a file, a subcommand and options that exist."""
+        for rel in (rel for rel in package.FILES if rel.endswith(".md") and rel != "CHANGES.md"):  # CHANGES.md also tells what no longer exists
+            self.assertEqual(wrong_commands(text_of(rel)), [], rel)
+
+    def test_the_next_word_of_a_sentence_is_not_a_subcommand(self):
+        """A project that writes its own rules in AGENTS.md, with no backticks, has broken nothing."""
+        for fine in ("Rode python tools/check.py antes de parar.", "Run python tools/check.py before you stop, and `git status`.",
+                     "Rode python tools/events.py e leia.", "- use python tools/events.py to see --everything", "Veja `AGENTS.md`: python3 tools/check.py antes."):
+            self.assertEqual(wrong_commands(fine), [], fine)
+        for wrong in ("Rode `python tools/check.py antes` de parar.", "Rode `python tools/events.py e leia`."):
+            self.assertEqual(len(wrong_commands(wrong)), 1, wrong)
+
+    def test_a_command_that_does_not_exist_is_found(self):
+        for text, said in (("Then `python tools/gates.py`.", "tools/gates.py does not exist"),
+                           ("run `python tools/events.py resumo` first", "tools/events.py resumo does not exist"),
+                           ("`python tools/events.py summary` and `python\n   tools/events.py resumo`. If", "tools/events.py resumo does not exist"),
+                           ("`python tools/events.py add --type answer\n  --reasons \"x\"`", "tools/events.py add has no option --reasons"),
+                           ("`python tools/events.py budget --stage build`", "tools/events.py budget has no option --stage"),  # it is of another one
+                           ("`python tools/check.py openings`", "tools/check.py openings does not exist"),
+                           ("```\npython tools/receipt.py --files x\n```", "tools/receipt.py has no option --files"),
+                           ("```\nRun this:\npython tools/check.py before\n```", "tools/check.py before does not exist"),
+                           ("~~~sh\ncd shop && python tools/events.py resumo\n~~~", "tools/events.py resumo does not exist"),
+                           ("`cd shop && python tools/check.py openings`", "tools/check.py openings does not exist"),
+                           ("Run python tools/gates.py before you stop.", "tools/gates.py does not exist"),
+                           ("Run python tools/check.py before --rooot x", "tools/check.py has no option --rooot"),
+                           ("Then python tools/events.py add --reasons x", "tools/events.py add has no option --reasons"),
+                           ("(python tools/call.py --kind test ...)", "tools/call.py has no option --kind")):
+            self.assertEqual(wrong_commands(text), [said], text)
+        for fine in ("`python tools/events.py add --type stage_end --role <role> --text \"what --this means\"`", "`python3 tools/check.py person --root x`",
+                     "`python tools/<yours>.py --any`", "(python tools/events.py forecast). The architect cuts --them after", "`python tools/check_handoff.py ...`"):
+            self.assertEqual(wrong_commands(fine), [], fine)
 
 
 def contrast(a: str, b: str) -> float:
