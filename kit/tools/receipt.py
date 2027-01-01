@@ -42,8 +42,7 @@ def inside_a_project(path: Path) -> Path | None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="replace")
+    places.speak_utf8()
     parser = argparse.ArgumentParser(description="Records, outside the project, the sha256 of a message sent to the agent.")
     parser.add_argument("--file", required=True, help="the receipt (JSONL), outside the project folder")
     parser.add_argument("--message", required=True, help="the message as it was sent (\"-\" reads it from standard input)")

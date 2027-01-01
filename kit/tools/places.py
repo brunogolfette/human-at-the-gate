@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 RECORDS = "hatg"
@@ -34,6 +35,14 @@ WEB = re.compile(r"^(?:https?://|file:)", flags=re.I)
 
 class NotRun(Exception):
     """Did not run (exit 2)."""
+
+
+def speak_utf8() -> None:
+    """What the tools say goes out in UTF-8 on every system, whatever the machine is set to. When a program reads it (an AI, a file), Windows
+    would write it in the letters of that machine, and "·" or "não" would arrive as something else. What has no letter at all becomes "?"."""
+    for out in (sys.stdout, sys.stderr):
+        if hasattr(out, "reconfigure"):
+            out.reconfigure(encoding="utf-8", errors="replace")
 
 
 # ---------- the folders ----------

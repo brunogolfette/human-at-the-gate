@@ -26,9 +26,9 @@ def flatten(suite: unittest.TestSuite) -> list[unittest.TestCase]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    for out in (sys.stdout, sys.stderr):  # it prints names and lines of the project, and a Windows terminal may not have the letters
+    for out in (sys.stdout, sys.stderr):  # it prints names and lines of the project: in UTF-8 on every system, as the tools (tools/places.py)
         if hasattr(out, "reconfigure"):
-            out.reconfigure(errors="replace")
+            out.reconfigure(encoding="utf-8", errors="replace")
     names, without = list(sys.argv[1:] if argv is None else argv), []
     if "--format" in names:
         i = names.index("--format")

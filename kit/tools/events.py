@@ -933,11 +933,23 @@ def item_origin(root: Path, item: str) -> dict:
             "decision": int(dec.group(1)) if dec else None}
 
 
+def standard_input() -> str:
+    """What came by standard input, read as UTF-8 on every system. Windows would read it in the letters of that machine, and the words of the person would
+    be recorded with others, with no error. What is not UTF-8 is refused: nobody guesses what the person wrote."""
+    if not hasattr(sys.stdin, "buffer"):
+        return sys.stdin.read()
+    try:
+        return sys.stdin.buffer.read().decode("utf-8-sig").replace("\r\n", "\n")
+    except UnicodeDecodeError as error:
+        raise NotRun("--message -: what came by standard input is not in UTF-8, and it would be recorded with other letters. Send it in UTF-8, or write the "
+                     "message in the command itself") from error
+
+
 def read_message(value: str | None) -> str | None:
     """--message: the text as it arrived; "-" reads it from standard input (for long messages, or with quotes)."""
     if value is None:
         return None
-    text = sys.stdin.read() if value == "-" else value
+    text = standard_input() if value == "-" else value
     norm = normalize_message(text)
     if not norm:
         raise NotRun("--message is empty: copy the message of whoever answered, as it arrived")
@@ -1510,8 +1522,7 @@ def make_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="replace")
+    places.speak_utf8()
     try:
         args = make_parser().parse_args(argv)
     except SystemExit as error:

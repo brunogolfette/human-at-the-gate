@@ -19,8 +19,7 @@ REQUIRED = ["From", "To", "Task", "Read", "Done when", "Evidence", "Open questio
 
 
 def main() -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="replace")
+    places.speak_utf8()
     if len(sys.argv) != 2:
         print(f"usage: {places.command('check_handoff.py')} <handoff.md>")
         return 2

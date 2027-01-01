@@ -2991,14 +2991,14 @@ class TestAKitThatWasChanged(unittest.TestCase):
             write("epics/001-loja/CONTRACT.md", "# Epic 001: a loja\n")
             write("events.jsonl", "")
 
-    def run_inside(self, project: bool, *names: str, encoding: str = "utf-8", more: dict[str, str] | None = None) -> str:
+    def run_inside(self, project: bool, *names: str, letters: str = "utf-8", more: dict[str, str] | None = None) -> str:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "the shop"
             self.changed_kit(root, project)
             for rel, text in (more or {}).items():
                 (root / rel).write_text(text, encoding="utf-8")
-            done = subprocess.run([sys.executable, "tools/run_tests.py", *names], cwd=root, capture_output=True, text=True, encoding=encoding,
-                                  errors="replace", env={**os.environ, INSIDE: "1", "PYTHONIOENCODING": encoding})
+            done = subprocess.run([sys.executable, "tools/run_tests.py", *names], cwd=root, capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", env={**os.environ, INSIDE: "1", "PYTHONIOENCODING": letters})
             self.assertEqual(done.returncode, 0, (done.stdout + done.stderr)[-3000:])
             return done.stdout
 
@@ -3010,14 +3010,13 @@ class TestAKitThatWasChanged(unittest.TestCase):
             self.assertRegex(out, "did not run: .*changed here: .*" + re.escape(said))
         self.assertNotIn("changed here", self.run_inside(True))  # all of them
 
-    def test_a_name_that_the_terminal_cannot_write_does_not_break_the_run(self):
-        """When a program reads the output, as an AI does, Windows often uses cp1252, which has no Japanese and no arrows."""
+    def test_a_name_that_the_letters_of_the_machine_do_not_have_does_not_break_the_run(self):
+        """When a program reads the output, as an AI does, Windows often uses cp1252, which has no Japanese and no arrows. What comes out is UTF-8, and whole."""
         if os.environ.get(INSIDE):
             self.skipTest("already inside")
-        out = self.run_inside(False, "TestAsReleased", encoding="cp1252", more={"docs/計画.md": "# 計画\n", "roles/product.md": "uma pessoa → um papel\n"})
-        self.assertIn("docs/??.md", out)
-        self.assertIn("uma pessoa ? um papel", out)
-        self.assertIn("docs/visão geral.md", out)  # what cp1252 has stays as it is
+        out = self.run_inside(False, "TestAsReleased", letters="cp1252", more={"docs/計画.md": "# 計画\n", "roles/product.md": "uma pessoa → um papel\n"})
+        for said in ("docs/計画.md", "uma pessoa → um papel", "docs/visão geral.md"):
+            self.assertIn(said, out)
 
     def test_only_the_files_of_the_kit_go_to_a_test_project(self):
         project = Project()

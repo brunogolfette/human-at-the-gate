@@ -123,6 +123,7 @@ def build(target: Path, kit: Path = KIT) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    places.speak_utf8()
     parser = argparse.ArgumentParser(description="Builds the zip of the kit, ready to copy.")
     parser.add_argument("--out", help="the .zip file (default: human-at-the-gate-kit-<version>.zip, next to the kit)")
     parser.add_argument("--list", action="store_true", help="writes tools/files.json again, from the files as they are now")

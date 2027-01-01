@@ -283,8 +283,7 @@ def opening_text(root: Path) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="replace")
+    places.speak_utf8()
     parser = argparse.ArgumentParser(description="Calls the person, with the snapshot and the page rebuilt.")
     parser.add_argument("--root")
     parser.add_argument("--role", required=True, choices=[r for r in ev.ROLES if r != "person"],

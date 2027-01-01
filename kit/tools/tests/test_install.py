@@ -262,7 +262,9 @@ class Base(unittest.TestCase):
         """Runs the command that a message gave, as it is written."""
         said = re.search(r"(?m)python (.*kit\.py.*)$", out)
         self.assertTrue(said, out)
-        done = subprocess.run([sys.executable, *shlex.split(said.group(1), posix=os.name != "nt")], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        # on Windows, as it is, to a terminal: shlex does not know the quotes of Windows, and would leave them in the name of the folder
+        command = f'"{sys.executable}" {said.group(1)}' if os.name == "nt" else [sys.executable, *shlex.split(said.group(1))]
+        done = subprocess.run(command, shell=os.name == "nt", capture_output=True, text=True, encoding="utf-8", errors="replace")
         return done.returncode, done.stdout + done.stderr
 
     def stopped_at(self, name: str, when, error: type[BaseException] = KeyboardInterrupt):
@@ -330,7 +332,7 @@ class TestTwoFolders(Base):
         self.assertEqual(places.project_of(self.root), self.p)
         for arg in (self.p, self.root):
             self.assertEqual(places.root_from(arg), self.root)
-        done = subprocess.run([sys.executable, str(self.root / "kit/tools/gate.py")], cwd=self.p / "sub/deep", capture_output=True, text=True)
+        done = subprocess.run([sys.executable, str(self.root / "kit/tools/gate.py")], cwd=self.p / "sub/deep", capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertFalse((self.p / "sub/gate.html").exists())
 
@@ -398,7 +400,7 @@ class TestTwoFolders(Base):
         epic = self.root / "epics/001-total"
         write(epic / "verify.py", (KIT / "tools/verify.py").read_bytes())
         write(epic / "cases.tsv", "id\tcriterion\tcheck\texpected\nC1\tA\tFILE shop.py\texists=yes\nC2\tA\tRUN python -m unittest discover tests\texit=0\n")
-        done = subprocess.run([sys.executable, str(epic / "verify.py")], cwd=self.base, capture_output=True, text=True)
+        done = subprocess.run([sys.executable, str(epic / "verify.py")], cwd=self.base, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("2 of 2", done.stdout)
 
@@ -423,7 +425,7 @@ class TestTwoFolders(Base):
 
     def test_the_messages_say_the_command_with_its_whole_path(self):
         done = subprocess.run([sys.executable, str(self.root / "kit/tools/events.py"), "add", "--type", "call", "--role", "coordination", "--text", "x"],
-                              cwd=self.p, capture_output=True, text=True)
+                              cwd=self.p, capture_output=True, text=True, encoding="utf-8")
         self.assertIn("python hatg/kit/tools/call.py", done.stdout)
 
     def test_without_the_installation_no_record_is_born_in_a_project(self):
@@ -549,6 +551,101 @@ class TestInstall(Base):
         self.assertNotIn("nobody-reads-this", out)
 
 
+class TestOnEverySystem(Base):
+    """What was true only on Linux. Each test falls on the three systems without what it looks at: a machine with other letters is asked for here, by name."""
+
+    OTHER_LETTERS = {"PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}  # what Windows does, in much of the world, when a program reads the output
+
+    def says(self, *command: str, cwd: Path, said: bytes = b"") -> tuple[int, str, str]:
+        """(exit, output, error) of a tool, on a machine with other letters. What comes out has to be UTF-8, whole."""
+        done = subprocess.run([sys.executable, *command], cwd=cwd, input=said, capture_output=True, env={**os.environ, **self.OTHER_LETTERS})
+        return done.returncode, done.stdout.decode("utf-8"), done.stderr.decode("utf-8")
+
+    def test_what_every_tool_says_is_in_utf8(self):
+        p = self.project("small", name="a loja do São João →")
+        plan = self.says(str(KIT / "tools/kit.py"), "install", "--project", str(p), "--conversation", "out", "--test", "none", cwd=self.base)[1]
+        self.assertIn("a loja do São João →", plan)
+        self.assertIn(" · install · ", plan)
+        self.install(p)
+        self.one_call(p, "Uma lista de preços, só isso.")
+        tools = "hatg/kit/tools"
+        write(p / "hatg/epics/001-ação/verify.py", (KIT / "tools/verify.py").read_bytes())
+        write(p / "hatg/epics/001-ação/cases.tsv", "id\tcriterion\tcheck\texpected\nC1\tação →\tFILE não.md\texists=yes\n")
+        for words, *command in (("a loja do São João →", f"{tools}/kit.py", "undo", "--project", "."), ("·", f"{tools}/events.py", "add", "--type", "session_end", "--role", "coordination", "--text", "rest"), ("·", f"{tools}/check.py"),
+                                ("São João →", f"{tools}/gate.py"), ("não →", f"{tools}/check_handoff.py", "não →.md"), ("·", f"{tools}/receipt.py", "--file", str(self.base / "r.jsonl"), "--message", "x"),
+                                ("ação →", "hatg/epics/001-ação/verify.py"), ("São →", f"{tools}/package.py", "--out", str(self.base / "São →.zip")),
+                                ("não →", f"{tools}/call.py", "--role", "coordination", "--type", "decision", "--class", "A", "--ref", "shop.py", "--show", "não →.md", "--text", "Say yes", "--next-gate", "x", "--then", "y",
+                                 "--then-stage", "page"),
+                                ("não →", str(KIT / "tools/run_tests.py"), "TestVerify", "test_every_file_that_is_named_exists", "--without", "não →", "--without", "TestVerify")):
+            with self.subTest(Path(command[0]).name):
+                _, out, error = self.says(*command, cwd=p)
+                self.assertIn(words, out, error)
+        for name, *wrong in (("kit.py", "não →"), ("call.py", "--role", "não →"), ("gate.py", "--não →"), ("receipt.py", "--answers", "não →"), ("package.py", "--não →"),
+                             ("events.py", "não →")):  # and what goes to the other output
+            with self.subTest(f"{name}, a mistake"):
+                self.assertIn("não →", self.says(f"{tools}/{name}", *wrong, cwd=p)[2])
+
+    def test_the_words_of_the_person_arrive_whole_by_standard_input(self):
+        """They are the record: in other letters, "não" would be written as "nÃ£o", with no error."""
+        p, said = self.project("small"), "Não sei → a 2ª, “azul”.\nE o preço?"
+        self.install(p)
+        self.one_call(p)
+        add = ("hatg/kit/tools/events.py", "add", "--type", "session_start", "--role", "coordination", "--text", "read", "--message", "-")
+        self.assertEqual(self.ev(p, "add", "--type", "session_end", "--role", "coordination", "--text", "rest")[0], 0)
+        for sent in (said.encode(), b"\xef\xbb\xbf" + said.replace("\n", "\r\n").encode()):  # as PowerShell sends it, too
+            code, out, error = self.says(*add, cwd=p, said=sent)
+            self.assertEqual(code, 0, out + error)
+            self.assertEqual(ev.read_events(p / "hatg")[0][-1]["message"], said)
+            self.assertEqual(self.ev(p, "add", "--type", "session_end", "--role", "coordination", "--text", "rest")[0], 0)
+            self.assertEqual(self.says("hatg/kit/tools/receipt.py", "--file", str(self.base / "r.jsonl"), "--message", "-", cwd=p, said=sent)[0], 0)
+            last = json.loads((self.base / "r.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+            self.assertEqual(last["sha256"], ev.message_sha256(said))
+        before = tree(p)
+        code, out, _ = self.says(*add, cwd=p, said="Não sei.".encode("cp1252"))  # nobody guesses which letters these are
+        self.assertEqual(code, 2, out)
+        self.assertIn("not in UTF-8", out)
+        self.assertEqual(tree(p), before)
+
+    def test_a_command_to_paste_is_the_same_in_every_terminal_of_windows(self):
+        parts = ["python", r"C:\kits\tools\kit.py", "undo", "--project", r"C:\work\R&D", "--records-to", r"D:\the copy (2)", "--go-on", "unsaved,no-git", "--yes", "0a1b2c3d"]
+        with mock.patch.object(kit.os, "name", "nt"):
+            line = kit.quote(parts)
+            self.assertEqual(shlex.split(kit.quote([*parts, "--test", r'"C:\a b\python.exe" -m pytest']))[-1], r'"C:\a b\python.exe" -m pytest')
+        self.assertEqual(shlex.split(line), parts)  # as the terminal of Git reads it
+        self.assertNotRegex(re.sub(r'"[^"]*"', "", line), r"[&|<>^();,\\]")  # what cmd and PowerShell would take for something else is between quotes
+
+    def terminals(self) -> dict[str, list[str] | None]:
+        """Each terminal of this machine, and how to give it a line (None: the one that Python calls)."""
+        if os.name != "nt":
+            return {"sh": None}
+        found = {name: shutil.which(name) for name in ("powershell", "pwsh")}
+        out = {"cmd": None, **{name: [where, "-NoProfile", "-Command"] for name, where in found.items() if where}}
+        of_git = [x / "bin/bash.exe" for x in Path(shutil.which("git") or "x").resolve().parents if (x / "bin/bash.exe").is_file()]
+        return {**out, **({"the one of Git": [str(of_git[0]), "-c"]} if of_git else {})}
+
+    def test_the_commands_it_gives_work_pasted_in_each_terminal(self):
+        """Word by word: the yes to the installation, and then the undo from the kit that is in the project."""
+        path = self.base / "path"
+        path.mkdir()
+        if os.name != "nt":  # the commands say python, and here it may be only python3
+            (path / "python").symlink_to(sys.executable)
+        env = {**os.environ, "PATH": os.pathsep.join([str(path) if os.name != "nt" else str(Path(sys.executable).parent), os.environ["PATH"]])}
+        for n, (name, how) in enumerate(self.terminals().items()):
+            with self.subTest(name):
+                p = self.project("full", name=f"R&D{n}")  # no space in it: nothing else would bring the quotes
+                before = tree(p)
+
+                def paste(out: str, where: Path) -> str:
+                    line = re.search(r"(?m)^ *(python .*--yes [0-9a-f]{8})$", out).group(1)
+                    done = subprocess.run([*how, line] if how else line, shell=not how, cwd=where, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+                    self.assertEqual(done.returncode, 0, f"{line}\n{done.stdout}{done.stderr}")
+                    return done.stdout
+                tests = ("--test", "python -m unittest discover tests")
+                self.assertIn("Installed: the kit", paste(self.kit("install", p, "--conversation", "out", *tests)[1], self.base))
+                self.assertIn("The kit is out", paste(self.tool(p, "kit.py", "undo", "--project", ".", *tests)[1], p))
+                self.assertEqual(tree(p), before)
+
+
 class TestStops(Base):
     """What makes the installation stop: with a question the person can answer, or for good."""
 
@@ -569,6 +666,19 @@ class TestStops(Base):
         self.assertNotIn("--yes", out)
         out = self.install(p, "--go-on", "unsaved", code=3)  # and the proof about the conversation does not say what git did not
         self.assertRegex(out, r"DID NOT RUN.*only what was said.*git could not say")
+
+    def test_a_yes_serves_whatever_words_git_uses_when_it_cannot_say(self):
+        """Its message may bring a name drawn each time. The plan is the same one: the yes to it counts."""
+        real, said = kit.git, []
+
+        def fn(project, *args, **kw):
+            if args[0] != "status":
+                return real(project, *args, **kw)
+            said.append(f"fatal: {os.urandom(4).hex()}: index file smaller than expected")
+            return 128, said[-1].encode()
+        with mock.patch.object(kit, "git", fn):
+            self.assertIn("Installed", self.install(self.project("small"), "--go-on", "unsaved"))
+        self.assertEqual(len(set(said)), 2)
 
     def test_a_file_with_two_names_on_the_disk(self):
         p = small(self.base / "p")
@@ -639,7 +749,7 @@ class TestStops(Base):
         for folder in (self.base / "nothing", Path(self.base.anchor), Path.home(), KIT, KIT / "tools", write(self.base / "f.txt", "x")):
             self.refused(self.kit("install", folder, "--conversation", "out", "--go-on", "no-git"))
         done = subprocess.run([sys.executable, str(inside / "tools/kit.py"), "install", "--project", str(self.base / "p"), "--conversation", "out",
-                               "--go-on", "no-git"], capture_output=True, text=True)
+                               "--go-on", "no-git"], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(done.returncode, 2)
         self.assertIn("outside", done.stdout)
         p = self.project("full", name="top")
@@ -859,7 +969,7 @@ class TestProofs(Base):
         bad = kit_of_version(self.base / "bad", ev.KIT_VERSION, **{"tools/page/page.html": "<p>nothing</p>"})
 
         def run(verb, folder, *args):
-            done = subprocess.run([sys.executable, str(bad / "tools/kit.py"), verb, "--project", str(folder), *args], capture_output=True, text=True)
+            done = subprocess.run([sys.executable, str(bad / "tools/kit.py"), verb, "--project", str(folder), *args], capture_output=True, text=True, encoding="utf-8")
             return done.returncode, done.stdout + done.stderr
         out = self.yes("install", p, "--conversation", "out", "--test", GREEN, code=1, run=run)
         self.assertRegex(out, r"FAILED.*page is ready to open: it is not")
@@ -1106,9 +1216,9 @@ class TestAFailureInTheMiddle(Base):
         for i in range(4000):
             write(p / f"hatg/data/{i}.txt", "x")
         kit_py = [sys.executable, str(p / "hatg/kit/tools/kit.py"), "undo", "--project", str(p), "--test", "none", "--discard-records"]
-        plan = subprocess.run(kit_py, capture_output=True, text=True).stdout
+        plan = subprocess.run(kit_py, capture_output=True, text=True, encoding="utf-8").stdout
         code = re.search(r"--yes ([0-9a-f]{8})", plan).group(1)
-        running = subprocess.Popen([*kit_py, "--yes", code], stdout=subprocess.PIPE, text=True)
+        running = subprocess.Popen([*kit_py, "--yes", code], stdout=subprocess.PIPE, text=True, encoding="utf-8")
         for _ in range(20000):
             if (p / "hatg.leaving/install.json").is_file() and b'"gone"' in (p / "hatg.leaving/install.json").read_bytes():
                 break
@@ -1214,7 +1324,7 @@ class TestAFailureInTheMiddle(Base):
         code = re.search(r"--yes ([0-9a-f]{8})", self.kit("install", p, "--conversation", "out", "--test", slow)[1]).group(1)
         for first in (signal.SIGTERM, signal.SIGHUP):
             running = subprocess.Popen([sys.executable, str(TOOLS / "kit.py"), "install", "--project", str(p), "--conversation", "out", "--test", slow, "--yes", code],
-                                       stdout=subprocess.PIPE, text=True)
+                                       stdout=subprocess.PIPE, text=True, encoding="utf-8")
             for _ in range(400):
                 if (p / "hatg/INVENTORY.md").exists() and kit.START_MARK in (p / "AGENTS.md").read_text(encoding="utf-8"):
                     break
@@ -1238,7 +1348,7 @@ class TestAFailureInTheMiddle(Base):
         plan = self.kit("install", p, "--conversation", "out", "--test", slow)[1]
         code = re.search(r"--yes ([0-9a-f]{8})", plan).group(1)
         running = subprocess.Popen([sys.executable, str(TOOLS / "kit.py"), "install", "--project", str(p), "--conversation", "out", "--test", slow, "--yes", code],
-                                   stdout=subprocess.PIPE, text=True)
+                                   stdout=subprocess.PIPE, text=True, encoding="utf-8")
         for _ in range(400):
             if (p / "hatg/gate.html").exists():
                 break
@@ -1412,7 +1522,7 @@ class TestTheListOfTheVersion(Base):
         role = p / "hatg/kit/roles/product.md"
         write(role, role.read_text(encoding="utf-8") + "\n- Ours.\n")
         listed = (p / "hatg/kit" / kit.LIST_FILE).read_bytes()
-        done = subprocess.run([sys.executable, str(p / "hatg/kit/tools/package.py"), "--list"], capture_output=True, text=True)
+        done = subprocess.run([sys.executable, str(p / "hatg/kit/tools/package.py"), "--list"], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(done.returncode, 2, done.stdout)
         self.assertIn("hatg/local/", done.stdout)
         self.assertEqual((p / "hatg/kit" / kit.LIST_FILE).read_bytes(), listed)
@@ -1513,7 +1623,7 @@ class TestUpdate(Base):
     def test_only_the_ends_of_line_changed_is_not_a_change(self):
         for rel in ("roles/architect.md", "tools/gate.py"):
             path = self.root / "kit" / rel
-            write(path, path.read_bytes().replace(b"\n", b"\r\n"))
+            write(path, path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))  # on Windows, git may have brought them like that already
         self.update()
 
     def test_what_changed_on_both_sides_is_a_warning(self):
@@ -1678,7 +1788,7 @@ class TestUndo(Base):
     def writes(self, when: str, *files: Path) -> tuple[str, str]:
         """The tests of a project, and somebody who writes these files while they run: the first time ("before") or the second one ("after")."""
         there = (self.base / "the shop/hatg/install.json").as_posix()
-        lines = "".join(f"    os.makedirs({str(x.parent)!r}, exist_ok=True)\n    open({str(x)!r}, 'a').write('a new line\\n')\n" for x in files)
+        lines = "".join(f"    os.makedirs({str(x.parent)!r}, exist_ok=True)\n    open({str(x)!r}, 'ab').write(b'a new line\\n')\n" for x in files)
         path = write(self.base / f"writes {when}.py", f"import os\nif os.path.exists({there!r}) == {when == 'before'}:\n{lines}print('3 passed')\n")
         return "--test", f'{PY} "{path.as_posix()}"'
 
@@ -2053,7 +2163,7 @@ class TestLocal(Base):
         write(self.root / "local/words.json", json.dumps({"en": {"tab_path": "The lane"}}))
         other = small(self.base / "other")
         self.install(other, "--go-on", "no-git")
-        done = subprocess.run([sys.executable, str(self.root / "kit/tools/gate.py"), "--root", str(other)], capture_output=True, text=True)
+        done = subprocess.run([sys.executable, str(self.root / "kit/tools/gate.py"), "--root", str(other)], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertNotIn("The lane", (other / "hatg/gate.html").read_text(encoding="utf-8"))
         self.assertIn("The lane", self.page(self.p))

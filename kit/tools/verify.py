@@ -183,8 +183,9 @@ CHECKERS = {"FILE": check_file, "RUN": check_run, "JSON": check_json}
 
 
 def main(argv: list[str] | None = None) -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="replace")
+    for out in (sys.stdout, sys.stderr):  # in UTF-8 on every system. This file is copied into each epic, alone: it cannot ask tools/places.py
+        if hasattr(out, "reconfigure"):
+            out.reconfigure(encoding="utf-8", errors="replace")
     argv = list(sys.argv[1:] if argv is None else argv)
     try:
         if argv and (argv[0] != "--root" or len(argv) != 2):

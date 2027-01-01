@@ -485,8 +485,7 @@ def refresh(root: Path, events: list[dict] | None = None, at: datetime | None = 
 
 
 def main(argv: list[str] | None = None) -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="replace")
+    places.speak_utf8()
     parser = argparse.ArgumentParser(description=f"The person's page (Human at the Gate, kit {ev.KIT_VERSION}).")
     parser.add_argument("--root", help="the folder of the project (default: the one we are in)")
     parser.add_argument("--quiet", action="store_true")

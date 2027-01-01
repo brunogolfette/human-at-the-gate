@@ -756,7 +756,11 @@ def taken_out(project: Path, info: dict) -> list[tuple[Path, bytes | None]]:
 
 
 def quote(parts: list[str]) -> str:
-    return subprocess.list2cmdline(parts) if os.name == "nt" else shlex.join(parts)
+    """A command ready to paste. On Windows nobody knows in which terminal: the one of Git takes the \\ out of a path with no quotes, and the others stop
+    at a "&". So there a path, and all that is not plain, goes between quotes, which the three of them (cmd, PowerShell, Git) read in the same way."""
+    if os.name != "nt":
+        return shlex.join(parts)
+    return " ".join(x if re.fullmatch(r"[\w./:-]+", x) else subprocess.list2cmdline([x]) if '"' in x or x.endswith("\\") else f'"{x}"' for x in parts)
 
 
 def plan_code(*what: object) -> str:
@@ -1074,7 +1078,7 @@ def install(args: argparse.Namespace) -> int:
     options = ["--conversation", conversation, *options_of(args, "test", "lang", "go-on"),
                *(["--max-files", str(args.max_files)] if args.max_files != MAX_FILES else [])]
     code = plan_code("install", str(project), source["version"], source["files"], conversation, args.test, args.lang, sorted(args.go_on), data, repo.get("unsaved"),
-                     repo.get("unknown"))
+                     bool(repo.get("unknown")))  # that git could not say, and not its words: they may bring a path drawn each time, and no yes would ever serve
     waiting = ask_for_yes(args, code, options)
     if waiting is not None:
         return waiting
@@ -1650,8 +1654,7 @@ def make_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="replace")
+    places.speak_utf8()
     try:
         args = make_parser().parse_args(argv)
     except SystemExit as error:
