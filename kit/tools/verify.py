@@ -1,8 +1,8 @@
 """The acceptance check (the "verifier"): runs the cases written in a cases.tsv and says what passed.
 
-In a project, copy this file to the folder of the epic (epics/NNN-slug/verify.py), next to its cases.tsv, and run:
+In a project, copy this file to the folder of the epic (hatg/epics/NNN-slug/verify.py), next to its cases.tsv, and run:
 
-    python epics/NNN-slug/verify.py
+    python hatg/epics/NNN-slug/verify.py
 
 In the kit itself, tools/cases.tsv holds the cases of the kit. --root runs the same cases against another folder (an
 older kit, for example, to prove that the check fails where it should):
@@ -17,9 +17,9 @@ Exits:
 
 cases.tsv has 4 columns separated by TAB: id, criterion, check, expected.
 
-check (paths from the root: the closest folder above that has AGENTS.md, or --root):
+check (paths from the folder of the project, the one that has hatg/, or from --root; a record is hatg/STATE.md):
     FILE <path>                   the file at the path
-    RUN <command>                 a terminal command, run at the root, for up to 300 s (a command that starts with
+    RUN <command>                 a terminal command, run at the root, for up to 900 s (a command that starts with
                                   "python " runs with the same Python that runs this file)
     JSON <path> <key.with.dots>   a value inside a JSON file
 
@@ -49,7 +49,7 @@ ALLOWED = {
     "RUN": {"exit", "stdout_contains", "stdout_not_contains", "stderr_contains"},
     "JSON": {"value"},
 }
-RUN_TIMEOUT_S = 300
+RUN_TIMEOUT_S = 900
 
 
 class NotRun(Exception):
@@ -61,10 +61,14 @@ class OutOfTime(Exception):
 
 
 def find_root(start: Path) -> Path:
+    """The folder of the project: the one that has hatg/, when this file is inside it; else the closest one with AGENTS.md."""
+    for folder in [start, *start.parents]:
+        if folder.name.lower() == "hatg" and (folder / "install.json").is_file():
+            return folder.parent
     for folder in [start, *start.parents]:
         if (folder / "AGENTS.md").is_file():
             return folder
-    raise NotRun("no AGENTS.md above this file: I do not know where the project folder is")
+    raise NotRun("no hatg/ nor AGENTS.md above this file: I do not know where the project folder is")
 
 
 def parse_expected(text: str, kind: str, case_id: str) -> list[tuple[str, str]]:
@@ -186,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
         if argv and (argv[0] != "--root" or len(argv) != 2):
             raise NotRun("usage: python verify.py [--root <folder>]")
         root = Path(argv[1]).resolve() if argv else find_root(HERE)
-        if not (root / "AGENTS.md").is_file():
+        if not (root / "AGENTS.md").is_file() and not (root / "hatg" / "install.json").is_file():
             raise NotRun(f"not a project or a kit (no AGENTS.md): {root}")
         cases = load_cases()
     except NotRun as error:

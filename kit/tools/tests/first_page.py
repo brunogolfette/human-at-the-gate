@@ -1,4 +1,4 @@
-"""Copies the kit into an empty folder, as a person would, builds the first page in each language and leaves nothing behind.
+"""Puts the kit into an empty folder, builds the first page in each language and leaves nothing behind.
 
     python tools/tests/first_page.py
 
@@ -15,14 +15,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sample  # noqa: E402
 
+import places  # noqa: E402  (sample puts tools/ on the way)
+
 
 def main() -> int:
     for lang in ("en", "pt-BR"):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "a new project"
-            sample.copy_kit(root)
-            (root / "gate.conf").write_text(f"lang = {lang}\n", encoding="utf-8")
-            done = subprocess.run([sys.executable, "tools/gate.py"], cwd=root, capture_output=True, text=True, encoding="utf-8")
+            project = Path(tmp) / "a new project"
+            root = sample.copy_kit(project)
+            sample.at(root, "gate.conf").write_text(f"lang = {lang}\n", encoding="utf-8")
+            done = subprocess.run([sys.executable, str(places.kit_of(root) / "tools" / "gate.py")], cwd=project, capture_output=True, text=True, encoding="utf-8")
             page = root / "gate.html"
             if done.returncode != 0 or not page.is_file() or f'<html lang="{lang}">' not in page.read_text(encoding="utf-8"):
                 print(f"{lang}: exited {done.returncode} · {done.stdout}{done.stderr}")

@@ -12,7 +12,7 @@ apply: <why>". Step 2 asks for the context; 3, also for the automatic check and 
 checks last cannot be the person. Reports show when the written step is above its proof.
 
 A task goes up one step at a time, with its pieces as proof and the person's yes (a call). It goes down at once, by itself,
-when a defect gets through: write it in the last column and say so. Coordination copies this file to the project folder at
+when a defect gets through: write it in the last column and say so. Coordination copies this file to hatg/ at
 the opening. Keep the order of the columns: the page reads them by their order. The columns "Task", "Missing to go up" and
 "You come in" reach the person: write them in their language, with no method words. -->
 

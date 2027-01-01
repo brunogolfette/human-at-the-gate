@@ -13,7 +13,7 @@ All together: 1 if any failed; else 2 if any did not run; else 0.
 | forecast  | a stage started with no forecast and base (or no reason for having none); a stage ended without forecast, actual and difference |
 | opening   | more than one call before the opening ends (the first work starts, or the first yes that opened an initiative); a blank of a template left empty (<...>, HH:MM, XX%) in a project file (tools/call.py looks for it before it records anything; what is between backticks is not a blank); a session with calls whose session_start has neither the message that opened it nor the reason |
 | attention | an answer without attention_min or helped (empty on purpose is fine); a decision on a call with no answer before it; a delivery that went in with no yes about it |
-| flow      | a coordination stage that is neither opening nor closing; work started with no plan reading; STATE.md longer than one screen, or without its lines; a spike without "worth it?"; the page before the environment; an epic started with an "unknown"; an "unknown" settled with no decision of the person. Only an alert: a call that the line "- Open calls:" of STATE_NOTES.md still has and that no longer waits |
+| flow      | a coordination stage that is neither opening nor closing; work started with no plan reading; STATE.md longer than one screen, or without its lines; a spike without "worth it?"; the page before the environment; an epic started with an "unknown"; an "unknown" settled with no decision of the person. Only an alert: a call that the line "- Open calls:" of STATE_NOTES.md still has and that no longer waits; something of hatg/local/ that is not used as it was written |
 | origin    | an initiative, an epic or a spike without the person's decision it came from; a role without its 4 answers |
 | person    | an event of the person without the quoted message, in echo or without who; with the receipt: a message that is not in it. Without the receipt: 2 |
 
@@ -32,6 +32,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import events as ev  # noqa: E402
+import local  # noqa: E402
+import places  # noqa: E402
 
 STATE_MAX_LINES = 25
 STATE_MAX_WORDS = 250
@@ -70,7 +72,7 @@ class ReceiptError(Exception):
 def load_receipts(root: Path, path: str | Path) -> list[dict]:
     """The receipt of whoever keeps the gate, one item per line: {"shas": its sha256 in each form, "answers": the call it is about
     (None: not said)}."""
-    file, root = Path(path).expanduser().resolve(), root.resolve()  # both, or Windows compares two spellings of one folder
+    file, root = Path(path).expanduser().resolve(), places.project_of(root).resolve()  # both, or Windows compares two spellings of one folder
     if file == root or root in file.parents:
         raise ReceiptError(f"the receipt is inside the project ({file.name}): it lives with whoever keeps the gate, "
                            "outside the folder the agent writes to")
@@ -227,8 +229,9 @@ def file_blanks(root: Path) -> list[str]:
     if (root / "decisions").is_dir():
         paths += sorted((root / "decisions").glob("*.md"))
     out = []
-    if (root / "gate.conf").is_file():
-        paths.append(root / "gate.conf")  # only to say it cannot be read: without it the page changes language with no word
+    conf = (places.local_of(root) or root) / "gate.conf"
+    if conf.is_file():
+        paths.append(conf)  # only to say it cannot be read: without it the page changes language with no word
     for path in paths:
         if not path.is_file():
             continue
@@ -239,7 +242,7 @@ def file_blanks(root: Path) -> list[str]:
             out.append(str(error))
             continue
         text = text if first else re.sub(r"^(```|~~~).*?^\1", "", text, flags=re.S | re.M)
-        found = [] if name == "gate.conf" else blanks_in(text, hour=first)
+        found = [] if path == conf else blanks_in(text, hour=first)
         if found:
             more = f" and {len(found) - 4} more" if len(found) > 4 else ""
             out.append(f"{name} still has a blank of the template: " + ", ".join(found[:4]) + more)
@@ -260,7 +263,7 @@ def check_snapshot(root: Path, events: list[dict]) -> Result:
             if not c.get(key):
                 res.problems.append(f"call #{c['id']} without {key}")
     if calls and not (root / "gate.html").is_file():
-        res.problems.append("there are calls, but gate.html does not exist (rebuild it: python tools/gate.py)")
+        res.problems.append("there are calls, but gate.html does not exist (rebuild it: " + places.command("gate.py") + ")")
     res.notes.append(f"{len(calls)} calls with a snapshot" if calls else "no call yet")
     return res
 
@@ -304,8 +307,8 @@ def check_opening(root: Path, events: list[dict]) -> Result:
     first_work = next((e for e in events if e["type"] == "stage_start" and e["role"] != "coordination"), None)
     ends = [e["id"] for e in (first_work, first_yes(events)) if e]  # after either of them, a question is of a project under way
     before = [e for e in events if e["type"] == "call" and (not ends or e["id"] < min(ends))]
-    # besides the first one, ONE call about a file in roles/ is fine (the new role the person asked for)
-    role = next((c for c in before[1:] if (c.get("ref") or "").startswith("roles/")), None)
+    # besides the first one, ONE call about a file in roles/ (hatg/local/roles/) is fine (the new role the person asked for)
+    role = next((c for c in before[1:] if (c.get("ref") or "").startswith(("roles/", "local/roles/"))), None)
     if role is not None and len(before) <= 2:
         res.notes.append(f"call #{role['id']} is the new role the person asked for ({role['ref']})")
         before = [c for c in before if c is not role]
@@ -442,6 +445,7 @@ def check_flow(root: Path, events: list[dict]) -> Result:
         else:
             res.notes.append(f"STATE.md in one screen ({len(lines)} lines, {words} words)")
     res.alerts += stale_open_calls(root, events)
+    res.alerts += [f"alert: {x}" for x in local.notes(root)]
     for dec_id, stages in meterless.items():
         res.notes.append(f"{len(stages)} {'stage' if len(stages) == 1 else 'stages'} with no plan reading, by decision "
                          f"#{dec_id} of the person: the cost is not measured")
@@ -494,11 +498,10 @@ def check_origin(root: Path, events: list[dict], receipts: list[dict] | None = N
             res.problems.append(f"{item} without the line **Origin decision:** event N, of a decision of the person")
         elif rejection(origin["decision"]):
             res.problems.append(f"{item}: {rejection(origin['decision'])}")
-    roles = root / "roles"
-    if roles.is_dir():
-        for path in sorted(roles.glob("*.md")):
-            if path.name.startswith("_"):
-                continue
+    roles = places.kit_of(root) / "roles"
+    mine = [p for p in local.new_roles(root) if p.parent != roles]  # what was added to a role of the kit answers nothing again
+    for path in [*(p for p in (sorted(roles.glob("*.md")) if roles.is_dir() else []) if not p.name.startswith("_")), *mine]:
+        if path.is_file():
             text = strip_comments(ev.read_text(path, f"roles/{path.name}"))
             for section in ROLE_SECTIONS:
                 m = re.search(r"^## " + re.escape(section) + r"\s*\n(.*?)(?=^## |\Z)", text, flags=re.M | re.S)
@@ -610,12 +613,12 @@ def main(argv: list[str] | None = None) -> int:
         print("did not run: unknown check: " + ", ".join(unknown) + " (there are: " + ", ".join(CHECKS) + ")")
         return 2
     try:
-        root = Path(root_arg).resolve() if root_arg else ev.find_root()
-        if not (root / "AGENTS.md").is_file():
-            raise ev.NotRun(f"{root} has no AGENTS.md")
+        root = places.root_from(root_arg) if root_arg else ev.find_root()
     except ev.NotRun as error:
         print(f"did not run: {error}")
         return 2
+    if places.half_done(root):
+        print(places.half_done(root))
     results = run(root, argv or None, options.get("--receipts"))
     if argv == ["person"] and receipts_path(options.get("--receipts")) and results[0].code != 2:  # a person runs this: in their words
         import state  # noqa: E402

@@ -21,6 +21,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check  # noqa: E402
 import events as ev  # noqa: E402
+import local  # noqa: E402
+import places  # noqa: E402
 import sizes  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -40,12 +42,10 @@ PATH_TOKEN = re.compile(r"(?<![\w/.:-])((?:[\w.-]+/)*[\w.-]+\.(?:md|html|py|tsv|
 
 
 def read_config(root: Path | None) -> dict[str, str]:
-    """gate.conf: one "key = value" per line (a colon works too); # starts a comment. Without it, the defaults."""
+    """gate.conf: one "key = value" per line (a colon works too); # starts a comment. Without it, the defaults. It is in hatg/local/; in a
+    0.9.x project, next to AGENTS.md."""
     out: dict[str, str] = {}
-    try:
-        text = (root / CONFIG).read_text(encoding="utf-8-sig") if root else ""
-    except (OSError, UnicodeDecodeError):
-        text = ""
+    text = local.settings_text(root) if places.local_of(root) else (read(root / CONFIG) or "") if root else ""
     for line in text.splitlines():
         line = re.sub(r"(^|\s)#.*$", "", line).strip()
         m = re.match(r"^([\w-]+)\s*[=:]\s*(.+)$", line)
@@ -63,14 +63,22 @@ def lang_of(root: Path | None) -> str:
     """The language of the page: the `lang` of gate.conf, if words.json has it (case does not matter; "pt" is enough
     for "pt-BR"); else English."""
     asked = read_config(root).get("lang", DEFAULT_LANG).lower().replace("_", "-")
-    for name in all_words():
-        if name.lower() == asked or name.lower().split("-")[0] == asked:
-            return name
-    return DEFAULT_LANG
+    known = {name.lower().replace("_", "-"): name for name in languages(root)}
+    return known.get(asked) or next((name for said, name in known.items() if said.split("-")[0] == asked), DEFAULT_LANG)
+
+
+def languages(root: Path | None) -> dict[str, dict[str, str]]:
+    """The words of the page in each language: the kit's, with the person's sentences (hatg/local/words.json) over them."""
+    return local.words(root, all_words())
 
 
 def words_of(root: Path | None) -> dict[str, str]:
-    return all_words()[lang_of(root)]
+    return languages(root)[lang_of(root)]
+
+
+def stop_who(root: Path) -> str:
+    """Who solves it when the AI stops for something that is not the person's decision."""
+    return read_config(root).get("who_solves") or words_of(root)["who_default"]
 
 
 def say(w: dict[str, str], key: str, **values: object) -> str:
@@ -136,7 +144,7 @@ def plan_items(root: Path) -> list[dict]:
 def doc_title(root: Path | None, path: str) -> str | None:
     """The human title of a document: its first "# ", without the part of the method ("Spike 001:", "Review · epic 001")
     and without file names. None if there is none."""
-    text = read(root / path) if root else None
+    text = read(root / places.find(root, path)) if root else None
     m = re.search(r"^#\s+(.+)$", check.strip_comments(text or ""), flags=re.M)
     if not m or has_blank(m.group(1)):
         return None
@@ -214,7 +222,7 @@ def person_clean(text: str, root: Path | None = None) -> str:
     title of the document when it has one)."""
     def file_words(m: re.Match) -> str:
         path = m.group(1)
-        title = doc_title(root, path) if root and (root / path).is_file() else None
+        title = doc_title(root, path) if root and places.opens(root, path) else None
         return f"“{title}”" if title else ""
     out = re.sub(r"\s*\((?:[^()]*?\b)?(?:event|evento)s?\s+\d+[^()]*\)", "", text or "", flags=re.I)
     out = re.sub(r"\s*\(?\bINI-\d+\)?", "", out)
@@ -580,9 +588,12 @@ def ready_things(root: Path, events: list[dict]) -> list[dict]:
 
     def add(title: str, target: str, item: str | None = None) -> None:
         target = target.strip().strip("`")
+        target = target if is_link(target) else places.opens(root, target) or ""
+        if not target:
+            return
         if target in seen and item:  # READY.md named it first: the call says which delivery it belongs to
             next(t for t in out if t["target"] == target)["item"] = item
-        if target in seen or target.endswith("REVIEW.md") or not (is_link(target) or (root / target).is_file()):
+        if target in seen or target.endswith("REVIEW.md"):
             return
         title = sizes.short(person_clean(title, root), 12)[0].rstrip(".")
         if not title or title.lower() in titles:
@@ -628,7 +639,7 @@ def milestone_problems(root: Path) -> list[str]:
            ] if len(lines) > len(good) else []
     for m in good:
         out += [f"{MILESTONES_FILE}: the link {k['href']!r} opens no file of the project" for k in m["links"]
-                if not is_link(k["href"]) and not (root / re.split(r"[?#]", k["href"])[0]).is_file()]
+                if not is_link(k["href"]) and not places.opens(root, re.split(r"[?#]", k["href"])[0])]
     return out
 
 
@@ -679,16 +690,12 @@ def attention_sentence(w: dict[str, str], events: list[dict], at: datetime) -> s
 
 
 def roles(root: Path, w: dict[str, str]) -> list[dict]:
-    """The 5 roles of the kit, in plain words, and the ones this project added (roles/<name>.md)."""
-    known = ("coordination", "product", "architect", "programmer", "reviewer")
+    """The 5 roles of the kit, in plain words, and the ones this project added (hatg/local/roles/<name>.md; in a 0.9.x project, roles/)."""
     out = []
-    for name in known:
+    for name in local.KIT_ROLES:
         title, _, text = w[f"role_{name}"].partition("|")
         out.append({"name": title, "text": text})
-    folder = root / "roles"
-    for path in sorted(folder.glob("*.md")) if folder.is_dir() else []:
-        if path.name.startswith("_") or path.stem in known:
-            continue
+    for path in local.new_roles(root):
         text = check.strip_comments(read(path) or "")
         head = re.search(r"^#\s+(?:Role:\s*)?(.+)$", text, flags=re.M)
         q = re.search(r"^## The question it answers\s*\n+(.+)", text, flags=re.M)

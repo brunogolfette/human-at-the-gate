@@ -1,6 +1,7 @@
 # A segunda mensagem
 
-<!-- The same as SECOND_MESSAGE.md (the rules are there), ready in Brazilian Portuguese. -->
+<!-- The same as SECOND_MESSAGE.md (the rules are there), ready in Brazilian Portuguese. If the person changed the name of
+a tab (hatg/local/words.json), use the name it has now. -->
 
 ```
 **O que eu entendi:** <o objetivo, em uma ou duas frases, com as palavras da pessoa>. Se não for isso, me diga.

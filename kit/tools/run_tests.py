@@ -2,6 +2,7 @@
 
     python tools/run_tests.py                 (all of them)
     python tools/run_tests.py TestPath        (only the classes or tests whose name has this text; several allowed)
+    python tools/run_tests.py --format root   (the same tests, with the kit in the folder of the project itself, as in 0.9.x)
     python tools/run_tests.py --without TestAKitThatWasChanged      (leaves out the ones whose name has this text; it says how many)
 
 Exits: 0 all passed; 1 some failed; 2 did not run (no test found, or an error while loading).
@@ -9,6 +10,7 @@ Exits: 0 all passed; 1 some failed; 2 did not run (no test found, or an error wh
 
 from __future__ import annotations
 
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -24,9 +26,17 @@ def flatten(suite: unittest.TestSuite) -> list[unittest.TestCase]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="replace")  # it prints names and lines of the project, and a Windows terminal may not have the letters
+    for out in (sys.stdout, sys.stderr):  # it prints names and lines of the project, and a Windows terminal may not have the letters
+        if hasattr(out, "reconfigure"):
+            out.reconfigure(errors="replace")
     names, without = list(sys.argv[1:] if argv is None else argv), []
+    if "--format" in names:
+        i = names.index("--format")
+        if names[i + 1:i + 2] not in (["root"], ["hatg"]):
+            print("did not run: --format takes root (the kit in the folder of the project, 0.9.x) or hatg (since 0.10)")
+            return 2
+        os.environ["HATG_TEST_FORMAT"] = names[i + 1]
+        del names[i:i + 2]
     while "--without" in names:
         i = names.index("--without")
         if i + 1 == len(names):

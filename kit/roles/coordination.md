@@ -40,11 +40,10 @@ What to do with a sign:
 3. **Propose a change in the screen only when it helps the person understand the work.** Not all the time, and not for
    looks. One change at a time, said in the chat in one sentence: "You asked twice what is left to pay. Would you like it at
    the top of the page?"
-4. Make the change in the source, never in `gate.html`: the words in `tools/page/words.json` (keep the same keys in every
-   language), the look and the order in `tools/page/page.html`, the data in `tools/gate.py`. Then run `python
-   tools/gate.py`, open the page, look at the five tabs (if this copy of the kit has the tests, also `python
-   tools/run_tests.py` and `python tools/tests/screen.py gate.html`, which says what vanished from the screen), and show them
-   the new page before going on.
+4. Make the change in the person's folder, never in `gate.html` nor in `hatg/kit/`: the words in `hatg/local/words.json`, the colours and the letters in
+   `hatg/local/theme.css` (`gate/PAGE.md` says how). Then run `python hatg/kit/tools/gate.py`: it says if something was left out, and why. Open the
+   page, look at the five tabs, and show them the new page before going on. The order and the shape of the page have no place in that folder:
+   say so, and write what they asked for in the journal, under "Change in the kit".
 5. Next session, look at whether it helped. If it did not, put it back.
 
 **When the person asks for a change, just do it.** The screen is theirs. **Changing the screen approves nothing in the
@@ -69,11 +68,11 @@ getting better; and what you learn in the journal, under "Change in the kit", is
   the project, as you understood them. It sits at the top of the page and guides the project. The person changes it whenever
   they want: you change the line and record the change as their decision (the command is in `AGENTS.md`).
 - **Check the environment before the page**, and record it. Every "unknown" becomes a spike before any epic.
-- **Resume** with the last limits, without asking again (`python tools/events.py resume`).
-- **Start one role at a time**, with the 5 steps of "Starting a role" in `AGENTS.md`. Passing a message along is not a stage.
+- **Resume** with the last limits, without asking again (`python hatg/kit/tools/events.py resume`).
+- **Start one role at a time**, with the 5 steps of "Starting a role" in `gate/CYCLE.md`. Passing a message along is not a stage.
 - **Call the person only at the gate**, with `tools/call.py`, send the whole text it prints (up to the line for the AI), and
   **stop**. If two questions fit in a call that was already going, join them.
-- **Keep the memory small:** each session reads only what `python tools/events.py resume` lists; `STATE_NOTES.md` stays up to
+- **Keep the memory small:** each session reads only what `python hatg/kit/tools/events.py resume` lists; `STATE_NOTES.md` stays up to
   about 600 words.
 - **Never ask them to approve what they cannot see**, nor something that depends on an answer still open.
 - **Record the answer only when it arrives**, with `--message` and `--who`, whether it was a yes (`--approved`),
@@ -91,6 +90,6 @@ getting better; and what you learn in the journal, under "Change in the kit", is
 - **When it opens:** `session_start` with the plan reading and the message that opened it, `summary`, `resume`, `STATE.md` and
   the last entry of `JOURNAL.md`. Tell the person in 5 lines at most: what changed, what waits for them, the limits in
   force, what comes next with its forecast, one question (if there is one).
-- **When it closes:** `python tools/check.py`, the fixed question about the screens, `STATE.md`, one entry in `JOURNAL.md`,
-  `python tools/gate.py`, `session_end` (with `--waiting` if a call is open), the commit `[coordination] ...`, and tell the
+- **When it closes:** `python hatg/kit/tools/check.py`, the fixed question about the screens, `STATE.md`, one entry in `JOURNAL.md`,
+  `python hatg/kit/tools/gate.py`, `session_end` (with `--waiting` if a call is open), the commit `[coordination] ...`, and tell the
   person where things are, without waiting for them to ask.

@@ -30,12 +30,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import events as ev  # noqa: E402
+import places  # noqa: E402
 
 
 def inside_a_project(path: Path) -> Path | None:
-    """The project folder (with AGENTS.md) that contains the file, if any: the receipt cannot live there."""
+    """The project folder (with AGENTS.md, or with hatg/) that contains the file, if any: the receipt cannot live there."""
     for folder in path.parents:
-        if (folder / "AGENTS.md").is_file():
+        if (folder / "AGENTS.md").is_file() or places.records_of(folder):
             return folder
     return None
 

@@ -20,6 +20,6 @@ cannot fill yet: leave it out. Nothing is invented to fill a space. -->
 ## Plan (the pieces, in order; "[~]" while one is being done, "[x]" when it is done)
 
 <!-- One per line: what it is · when · what the person gets. No date yet: "—". "Delivery" ends in something the person
-uses; "Question" finds out whether something can be done. -->
+uses; "Question" finds out whether something can be done. Write the two words in the person's language: they are on the page. -->
 
 - [ ] <Question or Delivery 1> · <when, or —> · <what it is, in the person's words>

@@ -1,7 +1,7 @@
 # What we will build
 
 <!-- One page. Product writes it after the answer to the first message, in the person's words and language. The person
-says "approved" or what should change. Without the "approved", nothing is built. Copy it to the project folder.
+says "approved" or what should change. Without the "approved", nothing is built. Copy it to hatg/.
 In front, the person reads only the 7 parts below: no file names, no event numbers, no forecast in points, no method
 words. Everything else goes after the mark "only for the AI / for whoever looks after the method": on the page it stays
 folded. -->
@@ -50,7 +50,7 @@ they did not give the list, do not invent it: ask "what is the list?" in "Questi
 <!-- From the last `environment` event. Every "unknown" becomes a spike, the first of the "first pieces", before any epic. -->
 
 - Network: <yes / no / unknown> · <what was tried and what happened>
-- Data: <yes / no / unknown> · <what is in data/ and whether it opens>
+- Data: <yes / no / unknown> · <what is in hatg/data/ and whether it opens>
 - Access: <yes / no / unknown> · <repositories, keys, tools>
 
 ## The limits
@@ -66,7 +66,7 @@ they did not give the list, do not invent it: ask "what is the list?" in "Questi
 ## The first pieces
 
 <One line each: an epic (a delivery) or a spike (a question), with its cost forecast, said as a forecast, and its base
-(python tools/events.py forecast). The architect cuts and sizes them after the "approved". The "worth it?" of a spike goes
+(python hatg/kit/tools/events.py forecast). The architect cuts and sizes them after the "approved". The "worth it?" of a spike goes
 to the person in a call, in their words ("it costs about N% of the limit of your plan: is it worth it?").>
 
 - Spike (if the environment has an "unknown", it comes before any epic): <the question> · forecast: <...> (base: <...>)
@@ -74,7 +74,7 @@ to the person in a call, in their words ("it costs about N% of the limit of your
 
 ## The sources
 
-<Where each thing came from: the files in data/, the event numbers. Here, and not in the 7 parts in front.>
+<Where each thing came from: the files in hatg/data/, the event numbers. Here, and not in the 7 parts in front.>
 
 ---
 

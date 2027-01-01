@@ -12,6 +12,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import places  # noqa: E402
+
 REQUIRED = ["From", "To", "Task", "Read", "Done when", "Evidence", "Open questions"]
 
 
@@ -19,9 +22,14 @@ def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
     if len(sys.argv) != 2:
-        print("usage: python tools/check_handoff.py <handoff.md>")
+        print(f"usage: {places.command('check_handoff.py')} <handoff.md>")
         return 2
     path = Path(sys.argv[1])
+    if not path.is_file():  # said as seen from the records: handoffs/003_architect-programmer.md
+        try:
+            path = places.find_root() / sys.argv[1]
+        except places.NotRun:
+            pass
     if not path.is_file():
         print(f"did not run: {path} not found")
         return 2

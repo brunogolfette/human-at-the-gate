@@ -102,6 +102,7 @@ summary{cursor:pointer;color:var(--soft)}
 .part ul{margin:0;padding-left:20px}
 .part li{margin:5px 0}
 .part .open{margin-top:6px}
+.part .try{white-space:pre-wrap}
 .shown{border:1px solid var(--line);border-radius:10px;background:var(--card2);padding:12px 16px;margin-top:8px;max-height:420px;overflow:auto}
 .shown h3,.shown h4,.shown h5,.shown h6{margin:14px 0 4px;font-size:16.5px;color:var(--text)}
 .shown>:first-child{margin-top:0}
@@ -309,6 +310,8 @@ function drawStop(s) {
 function drawTalk(it) {   /* the first conversation happens in the chat: no form here */
   const art = el("article", "item", el("h2", "", el("span", "", it.title)), el("p", "", it.line)); art.id = "item-" + it.n; return art;
 }
+/* A line like "3: A" in what somebody writes is not the answer of item 3: it is copied as "3 : A", and tools/events.py does not take one for the other. */
+const aside = text => text.trim().replace(/^((?:\d{1,3}[.)]\s|[^\p{L}\p{N}\n])*\d+[^\p{L}\p{N}\s:]*):(?!\d)/gmu, "$1 :");
 function drawItem(it) {
   if (it.opening) return drawTalk(it);
   const key = current.id + "-" + it.n, alone = current.gate.length === 1;   // one thing to answer needs no number, here and in the chat
@@ -318,7 +321,7 @@ function drawItem(it) {
   art.id = "item-" + it.n;
   if (it.context && it.context.length) art.append(el("div", "part", el("ul", "", ...it.context.map(c => el("li", "", c)))));
   if (it.checked) art.append(el("div", "part", el("h3", "", W.checked_h), el("ul", "", ...it.checked.map(c => el("li", "", c))), it.checked_link ? el("p", "open", link({text: W.open_check, href: it.checked_link})) : ""));
-  if (it.how_to_use) art.append(el("div", "part", el("h3", "", W.how_to_use_h), el("p", "", it.how_to_use.text), it.how_to_use.links.length ? el("p", "open", ...row(it.how_to_use.links.map(link))) : ""));
+  if (it.how_to_use) art.append(el("div", "part", el("h3", "", W.how_to_use_h), el("p", "try", it.how_to_use.text), it.how_to_use.links.length ? el("p", "open", ...row(it.how_to_use.links.map(link))) : ""));
   if (it.shown) art.append(el("div", "part", el("h3", "", W.shown_h), ...it.shown.flatMap(f => {
     const box = el("div", "shown"); box.tabIndex = 0;
     if (f.html == null) box.textContent = W.shown_unreadable; else box.innerHTML = f.html;   // built and escaped by tools/reading.py
@@ -340,12 +343,12 @@ function drawItem(it) {
   const [nl, note] = field(key + "-note", W.note_label, W.note_ph); nl.className = "note-l"; art.append(nl, note);
   const out = el("output"), b = el("button", "btn go", W.copy_answer); out.setAttribute("role", "status");
   b.onclick = () => {
-    const parts = [], picked = art.querySelector("input:checked");
-    if (it.options && it.options.length) { if (!picked) { out.textContent = W.pick_first; return; } parts.push(picked.value); }
-    if (fields.some(f => !f.value.trim())) { out.textContent = W.answer_missing; return; }
-    fields.forEach((f, i) => parts.push((fields.length > 1 ? "(" + (i + 1) + ") " : "") + f.value.trim()));
-    const n = note.value.trim() ? say("note_in_answer", {text: note.value.trim()}) : "";
-    copy((alone ? "" : it.n + ": ") + parts.join(" ") + n, out);
+    const choose = it.options && it.options.length, picked = art.querySelector("input:checked"), text = aside(note.value), number = alone ? "" : it.n + ": ";
+    const said = fields.map(f => aside(f.value)), missing = choose && !picked ? W.pick_first : said.includes("") ? W.answer_missing : "";
+    if (missing && !text) { out.textContent = missing; return; }
+    if (missing && !picked && !said.some(Boolean)) { copy(number + say("note_only", {text}), out); return; }   // a doubt: tools/events.py knows this sentence
+    const parts = [...(choose ? [picked ? picked.value : W.no_choice_yet] : []), ...said.map((s, i) => (said.length > 1 ? "(" + (i + 1) + ") " : "") + (s || W.no_answer_yet))];
+    copy(number + parts.join(" ") + (text ? say("note_in_answer", {text}) : ""), out);
   };
   art.append(el("div", "send", b, out), el("p", "deeper", W.deeper));
   return art;

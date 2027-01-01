@@ -13,7 +13,13 @@ Only the newest version gets fixes.
 - It is a folder of text files and Python scripts that use only the standard library. There is nothing to install. (One optional test
   of the screen, in `tools/tests/`, uses Playwright if you have it. The tests also write in the temporary folder.)
 - The scripts **never use the internet**. They work inside the project folder. Outside it, only what you point them to: another project
-  you put on the same page (`projects` in `gate.conf`), the receipt, if you use one, and the zip that `tools/package.py` makes.
+  you put on the same page (`projects` in `hatg/local/gate.conf`), the receipt, if you use one, and the zip that `tools/package.py` makes.
+- **`tools/kit.py` puts the kit into your project, updates it and takes it out.** It writes nothing without the code of a plan it showed. It writes in `hatg/`, and in `AGENTS.md` and `CLAUDE.md`
+  between two marks; it follows no shortcut out of the project, refuses a list of files with a path that leaves the kit, and opens no `.env`, no key and no folder that starts with "_".
+  It runs one command of yours, the one you give in `--test`, and asks git what is saved. If something fails in the middle, the project goes back. It can't know if a
+  person really saw the plan.
+- **`hatg/local/` never runs:** what is there is text, colours and settings. Code in it is not read. In a project that came from someone else, read `hatg/local/rules.md` and `hatg/local/roles/`
+  before you start: the AI follows them.
 - `gate.html` opens from your disk and loads nothing from outside. Texts of the project are shown as text: code written inside
   them does not run.
 - **`tools/verify.py` and the `verify.py` of each delivery run commands.** They run what is written in `cases.tsv`, the list of checks.

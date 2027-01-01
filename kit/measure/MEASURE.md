@@ -59,11 +59,11 @@ When the tool does not show tokens, what you can see is the plan: how much of th
 6. **Never repeat a reading without reading again.** A reading equal to the one before, with a stage starting or ending between
    them, counts as used again: the interval is "not measured", never 0.
 
-`python tools/events.py budget` accepts a reading of up to 30 minutes.
+`python hatg/kit/tools/events.py budget` accepts a reading of up to 30 minutes.
 
 ## The forecast
 
-`python tools/events.py forecast --stage <stage>` says the forecast and its base, in this order:
+`python hatg/kit/tools/events.py forecast --stage <stage>` says the forecast and its base, in this order:
 
 1. **The median of this project,** when there are 2 or more equal stages measured.
 2. **The base of the kit** (`measure/forecast_base.json`): what each stage used in one run of ours. One run, one project: good to
@@ -75,7 +75,7 @@ include the wait for the person). It stays empty, with the reason, if the window
 
 ## The checks
 
-`python tools/check.py` runs the 7: snapshot, forecast, opening, attention, flow, origin and person. Each one exits 0, 1 or 2.
+`python hatg/kit/tools/check.py` runs the 7: snapshot, forecast, opening, attention, flow, origin and person. Each one exits 0, 1 or 2.
 The page shows the result in Reports, in the part for whoever looks after the method.
 
 `person` has two parts. The inside part (every event of the person with its message, no echo, with who) always runs. The outside

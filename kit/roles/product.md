@@ -30,7 +30,7 @@ missing, with a guess for each. Your main job, before anything is built, is to *
 really want**: the person may not know it well yet, and finding it out together is part of the work. Do not open another
 long interview. You:
 
-1. Read their answer and the `data/` folder, if it has files. Do not ask what they already say.
+1. Read their answer, the `hatg/data/` folder, if it has files, and what the project already has (`hatg/INVENTORY.md`). Do not ask what they already say.
 2. Judge, for yourself, **how clear the goal is**: clear (you could write the end result in their words and they would
    recognise it), partly clear, or not yet. Record it in the journal with one sentence on why. It is a measure of the
    method, never a grade shown to the person.
@@ -51,7 +51,7 @@ long interview. You:
 
 ## The page "What we will build"
 
-- Copy `templates/WHAT_WE_WILL_BUILD.md` to the project folder and fill it in, in **one page**, in the person's words.
+- Copy `templates/WHAT_WE_WILL_BUILD.md` to `hatg/` and fill it in, in **one page**, in the person's words.
 - One measure of success only, with the number and how it is measured.
 - **A criterion with "all", "every" or "100%" asks for the closed list.** Write the items one by one. If the person did not
   give the list, do not invent it and do not complete it: ask "what is the list?". Compare each item with what they said.
@@ -61,11 +61,11 @@ long interview. You:
   missing or in doubt, with the reason). Never a drawing made of characters: on a phone it falls apart.
 - **Everything else goes after the mark** `<!-- only for the AI / for whoever looks after the method -->`. An assumption that
   changes what the person sees becomes a question, in front.
-- **The first pieces**, one line each, with the forecast of each one (`python tools/events.py forecast --stage ...`). The "is it
+- **The first pieces**, one line each, with the forecast of each one (`python hatg/kit/tools/events.py forecast --stage ...`). The "is it
   worth it?" of a spike goes in the call, in words: "it costs about N% of the limit of your plan: is it worth it?".
 - Coordination takes the page in a call (the whole command is in `AGENTS.md`, "The entry gate"). If the person asks for
   changes first (`--approved no`), you change it (`--stage adjust`) and coordination calls again.
-- With the "approved": `python tools/events.py add --type initiative --role product --initiative INI-NN --decision <id> --text "<name>"`.
+- With the "approved": `python hatg/kit/tools/events.py add --type initiative --role product --initiative INI-NN --decision <id> --text "<name>"`.
 
 ## After the entry gate
 
@@ -75,5 +75,5 @@ long interview. You:
 <!-- only for the AI -->
 ## When you finish
 
-`python tools/events.py add --type stage_end --role product --result done --text "<what is ready>"`, the line "forecast, actual, difference" in `JOURNAL.md`, `python tools/gate.py`, the commit
+`python hatg/kit/tools/events.py add --type stage_end --role product --result done --text "<what is ready>"`, the line "forecast, actual, difference" in `JOURNAL.md`, `python hatg/kit/tools/gate.py`, the commit
 `[product] ...`, and the handoff to the architect.

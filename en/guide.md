@@ -1,6 +1,6 @@
 # Human at the Gate: the guide
 
-**For kit 0.9.3** · December 2026 · [Versão em português](../pt-BR/guide.md) · [The article](article.md)
+**For kit 0.10** · December 2026 · [Versão em português](../pt-BR/guide.md) · [The article](article.md)
 
 This guide shows how to use the kit, step by step, with two examples: a small app and a pile of paperwork. You don't
 need to program to follow it.
@@ -38,12 +38,33 @@ They take a few minutes and already change how you work with an AI.
 **You need:** an AI program that works inside a folder, the plan you already pay for, and Python 3.10 or newer on the
 computer (the kit's tools use nothing else). Earlier versions of the kit ran on Codex, Gemini and Claude.
 
-1. Make an empty folder for your project. If you already have notes or files about it, put them in a folder called `data/`.
-2. Open your AI program in that folder, and only there.
-3. Paste: **"Get https://github.com/brunogolfette/human-at-the-gate (git clone or the zip) into a temporary folder outside this one. Copy into this folder only what is inside its kit/ folder, hidden files too. Then read AGENTS.md here and
-   start."** `AGENTS.md` is the file in the kit that tells the AI how to work.
+The steps are the same for a new project and for one that already exists.
 
-If your AI cannot download, copy what is inside `kit/` into the folder yourself and write only: **"Read AGENTS.md and start."**
+1. Open your AI program in the folder of your project, and only there. For a new project, make an empty folder.
+2. Paste: **"Get https://github.com/brunogolfette/human-at-the-gate (git clone or the zip) into a folder outside this one. Before you open anything here, read INSTALL.md, inside its kit/ folder. Then put the kit in this project. Show me first what will change, and wait
+   for my yes."** If your AI cannot download, get the zip yourself, open it anywhere outside the project, and tell the AI where it is.
+3. After your yes, open a new conversation in the same folder and write: **"Read AGENTS.md and start."** `AGENTS.md` is the file that AI programs read when they arrive; now it says where
+   the kit is.
+
+If you already have notes or files about a new project, put them in `hatg/data/` before you start: that folder stays outside git.
+
+### What it does to a project that already exists
+
+Before writing anything, the AI shows you what will change, and asks. The whole list:
+
+- **One new folder, `hatg/`,** with the kit, your own settings and the records of the work.
+- **A few lines at the end of `AGENTS.md`,** between two marks, and one in `CLAUDE.md`, if you have it. If you have no `AGENTS.md`, it is created.
+- **Nothing else.** Your `README.md`, your `.gitignore`, your code and your old decisions stay as they are, and your rules for the AI stay in force.
+
+It stops and asks you if there is something not saved in git, if there is no git, or if another file may keep the AI from reading `AGENTS.md`. One question is always yours: **does
+our conversation go into git?** The records keep your own words, and a repository may be seen by other people. The suggestion is no. Then they exist only in that
+folder of your computer. Opening another branch does not touch them; a `git clean` with `-x`, or deleting the folder, takes them for ever. `git stash -a` takes
+them out of the folder and puts them inside git, and `git worktree remove` deletes the ones of that folder without asking.
+
+After writing, it proves four things and tells you each one: the tests of your project give the same result as before, the page is written and ready to open, only what was said changed, and undo gives the
+project back. If one fails, the project goes back to what it was. "Did not run" is not "passed": if nobody said how to run your tests, that is what it says.
+
+To take it out one day, ask the AI to undo the kit. It asks first what to do with the records.
 
 Use it on a computer for now: on a phone it has not been tested yet.
 
@@ -89,7 +110,7 @@ If it is right, say "approved". Without that, the AI builds nothing.
 
 ## The Gate, item by item
 
-When the AI needs you, it sends a message with the address of a page, `gate.html`, in your folder. Open it with two
+When the AI needs you, it sends a message with the address of a page, `gate.html`, in the `hatg/` folder of your project. Open it with two
 clicks. It works without internet.
 
 Each thing waiting for you is one item, and each item reads on its own:
@@ -287,7 +308,7 @@ At the end of a week, write one line:
 - how many minutes it took, if you measured. If you didn't, write **"not measured"**. Never zero, never a guess.
 
 The page helps with the first one: it shows how many times the AI called you in the last seven days. If you want each call to
-ask how many minutes it took from you, write `measure = yes` in `gate.conf`. You can always leave it blank.
+ask how many minutes it took from you, write `measure = yes` in `hatg/local/gate.conf`. You can always leave it blank.
 
 If you were called many times and changed nothing, some of those Bs may be As. If you approved everything in seconds,
 pick two items and check them again. The number alone doesn't say which of the two it is.
@@ -319,27 +340,31 @@ to obey it, and to show you the sentence. That lowers the risk and doesn't end i
 ## For whoever installs it
 
 - **The language.** The kit is in English and the AI speaks the person's language. The page's own words come in English
-  and Brazilian Portuguese. The AI sets this in the first minutes. To do it by hand, copy `templates/gate.conf` to the
-  root of the project, next to `AGENTS.md`, and write `lang = pt-BR` in it. Another language is one more block in
-  `tools/page/words.json`, with the same keys.
+  and Brazilian Portuguese. The installation or the AI sets this. To do it by hand, write `lang = pt-BR` in
+  `hatg/local/gate.conf`. Another language goes in `hatg/local/words.json`, with the same keys as `hatg/kit/tools/page/words.json`.
+- **What the person changes has its own folder,** `hatg/local/`: sentences, colours, letters, rules, roles and templates. A new version of the kit takes the place of `hatg/kit/`
+  and doesn't touch it. No file there loosens a gate, and the sentences that warn the person stay the kit's. The code and the shape of the page have no place there.
+- **A new version** comes with `python <the new kit>/tools/kit.py update --project .`, and the kit goes out with `python hatg/kit/tools/kit.py undo --project .`. Both show first, and wait
+  for a yes. A project that started with 0.9.x has the kit in its own folder and goes on like that.
 - **The first sentence names `AGENTS.md` on purpose.** Some programs read that file by themselves and others don't. A
   longer opening, with three fixed lines that tell the AI to call and wait, is in `templates/SESSION_OPENING.md`.
-- **If it isn't your computer,** leave a shortcut to `gate.html` on the person's desktop, explain the three words above
+- **If it isn't your computer,** leave a shortcut to `hatg/gate.html` on the person's desktop, explain the three words above
   and stay close during the first conversation.
 - **If you leave an AI answering in your place,** it has to be a different AI, outside that conversation, and keep at
   least one gate for yourself. Open with the longer text above, and say in it who answers. Here the receipt is worth the
-  work: every message you send, outside the project folder (`tools/receipt.py`), and the check compares: `python tools/check.py person
+  work: every message you send, outside the project folder (`hatg/kit/tools/receipt.py`), and the check compares: `python hatg/kit/tools/check.py person
   --receipts "<the path of the receipt>"`. We do this because once an agent answered its own gates and every other check passed.
   The receipt only proves something if the agent can't write to it, nor to the copy of the kit that compares.
 - **To test the kit itself,** in its own folder: `python tools/run_tests.py` and `python tools/verify.py`. They end in 0
   (passed), 1 (failed) or 2 (did not run). The zip that `tools/package.py` makes comes without the tests.
-- **If the project goes to a public place,** leave out the conversation: `events.jsonl` keeps parts of what you wrote in the chat, and
-  the notes and the journal do too. The list is in `AGENTS.md`, "The exit gate".
+- **If the project goes to a public place,** leave out the conversation: everything in `hatg/`, except `kit/` and `local/`. `events.jsonl` keeps parts of what
+  you wrote in the chat, and the notes and the journal do too. Unless you said yes at the installation, git already leaves them out.
 
 ## What we don't know yet
 
-Version 0.9.3 is new, and no person has used it yet. One person installed 0.9.1 in a project that already existed, in almost 5 hours; the
-person who will use it hasn't used it yet. This version fixes three things that installation found, and has only the kit's own tests.
+Version 0.10 is new, and no person has used it yet. It has only the kit's own tests: we took three invented projects from the installation to the undo, on Linux, and nobody has put it in a real
+project. We don't know how long the installation takes a person: that test hasn't been done. Before it, one person installed 0.9.1 in a project that already existed, by hand, in almost 5 hours; the
+person who will use it hasn't used it yet. Version 0.9.3 fixes three things that installation found.
 Version 0.9.2 went through three simulated runs, each with a different Claude model as the AI at work
 and another AI as the person: two delivered, the smallest model didn't. A test from outside found four things in 0.9.1 (in it, an AI played
 both sides): 0.9.2 fixes three and puts the fourth in sight, an answer made up by the AI. With 0.9.1, an AI playing the person took one small script to the end, and no person has done it. Version 0.9 has been through two measured runs; the 15

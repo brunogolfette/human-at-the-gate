@@ -1,7 +1,7 @@
 # A primeira mensagem
 
-<!-- The same as FIRST_MESSAGE.md (the rules are there), ready in Brazilian Portuguese. Copy it to the project folder as
-OPENING.md and change HH:MM. -->
+<!-- The same as FIRST_MESSAGE.md (the rules are there), ready in Brazilian Portuguese. Copy it to hatg/OPENING.md and
+change HH:MM. -->
 
 ```
 Oi! Eu vou cuidar deste projeto com você. Você me conta o que quer, eu organizo o trabalho, outras IAs constroem e conferem,

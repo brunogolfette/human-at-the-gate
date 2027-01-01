@@ -2,7 +2,7 @@
 
     python tools/tests/sample.py <folder> [--lang pt-BR] [--size full|opening|first_day]
 
-- first_day: the kit copied into a folder, with nothing done yet;
+- first_day: the kit put into a folder, with nothing done yet;
 - opening: the first message was sent and waits for the answer;
 - full: a community garden, some days later: a question answered, a delivery in use, another one under way, two things
   waiting for the person, and a second project (a reading club) in its own folder, next to it.
@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
+import os
 import shutil
 import sys
 from contextlib import redirect_stdout
@@ -27,7 +29,14 @@ sys.path.insert(0, str(TOOLS))
 import call  # noqa: E402
 import events as ev  # noqa: E402
 import gate  # noqa: E402
+import kit  # noqa: E402
 import package  # noqa: E402
+import places  # noqa: E402
+
+# The two formats: the kit in hatg/kit/ (since 0.10), and the kit in the folder of the project itself (0.9.x), which goes on working. The tests
+# run in one of them at a time: python tools/run_tests.py --format root
+NEW, OLD = "hatg", "root"
+FORMAT = os.environ.get("HATG_TEST_FORMAT", NEW)
 
 END = "2026-12-18 10:00"  # "today" in the full sample
 
@@ -194,13 +203,12 @@ class Maker:
     """Writes a project through the tools, with the clock where the story needs it."""
 
     def __init__(self, root: Path, lang: str):
-        self.root, self.lang, self.t = root, lang, T[lang]
-        copy_kit(root)
+        self.root, self.lang, self.t = copy_kit(root), lang, T[lang]
         if lang != "en":
             self.write("gate.conf", f"lang = {lang}\n")
 
     def write(self, rel: str, text: str) -> None:
-        path = self.root / rel
+        path = at(self.root, rel)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
@@ -260,13 +268,26 @@ class Maker:
                          then=then, then_stage="page", minutes=5)[0]
 
 
-def copy_kit(root: Path) -> None:
-    """The kit, as someone would copy it into an empty folder: the files of its list (tools/package.py), and nothing of the project it
-    may be in."""
+def copy_kit(project: Path, how: str | None = None) -> Path:
+    """The kit in a folder: the files of its list (tools/package.py), and nothing of the project it may be in. Returns the folder of the
+    records. (The command that puts it there, tools/kit.py, has its own tests; here, only the shape it leaves.)"""
+    root = project / places.RECORDS if (how or FORMAT) == NEW else project
     for path in package.files(KIT):
-        target = root / path.relative_to(KIT)
+        target = (root / "kit" if root != project else root) / path.relative_to(KIT)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, target)
+    if root != project:
+        (root / "local").mkdir(exist_ok=True)
+        door = project / "AGENTS.md"
+        door.write_text((door.read_text(encoding="utf-8") if door.is_file() else "") + kit.block("\n") + "\n", encoding="utf-8")
+        (root / places.MARK).write_text(json.dumps({"version": ev.KIT_VERSION, "state": "done", "files": {}}), encoding="utf-8")
+    return root
+
+
+def at(root: Path, rel: str) -> Path:
+    """Where a file of the project goes: what the person changes (the settings, a role) is in hatg/local/, in the new format."""
+    mine = places.local_of(root)
+    return mine / rel if mine and (rel == "gate.conf" or rel.startswith("roles/")) else root / rel
 
 
 def review_text(title: str, lines: list[str], ready: list[str]) -> str:
@@ -359,13 +380,14 @@ def write_full(root: Path, lang: str = "en", club: bool = True) -> Maker:
            show="app/reminder.md", text=t["look_call"], question=t["look_q"], if_yes=t["look_yes"], minutes=3,
            next_gate=t["look_next"], then=t["look_then"], then_stage="review")
     if club:
-        other = Maker(root.parent / (root.name + "-club"), lang)
+        project = places.project_of(m.root)
+        other = Maker(project.parent / (project.name + "-club"), lang)
         other.opening("2026-12-18 08:50")
         other.write("STATE.md", f"# State\n\n- Project: {t['club']}\n- Understood: {t['club_understood']}\n- Now: {t['club_now']}\n")
-        conf = (root / "gate.conf").read_text(encoding="utf-8") if (root / "gate.conf").is_file() else ""
-        m.write("gate.conf", conf + f"projects = ../{other.root.name}\n")
+        conf = at(m.root, "gate.conf").read_text(encoding="utf-8") if at(m.root, "gate.conf").is_file() else ""
+        m.write("gate.conf", conf + f"projects = ../{places.project_of(other.root).name}\n")
         rebuild(other.root)
-    rebuild(root)
+    rebuild(m.root)
     return m
 
 
@@ -402,15 +424,15 @@ def rebuild(root: Path, at: str = END) -> int:
         return gate.main(["--root", str(root), "--quiet"])
 
 
-def write_project(root: Path, size: str = "full", lang: str = "en") -> Path:
+def write_project(folder: Path, size: str = "full", lang: str = "en") -> Path:
+    """Writes the project in `folder` and returns the folder of its records, where gate.html is."""
     if size == "full":
-        write_full(root, lang)
-    else:
-        m = Maker(root, lang)
-        if size == "opening":
-            m.opening("2026-12-18 09:00")
-        rebuild(root)
-    return root
+        return write_full(folder, lang).root
+    m = Maker(folder, lang)
+    if size == "opening":
+        m.opening("2026-12-18 09:00")
+    rebuild(m.root)
+    return m.root
 
 
 def main() -> int:
@@ -423,7 +445,7 @@ def main() -> int:
     if root.exists() and any(root.iterdir()):
         print(f"did not run: {root} is not empty")
         return 2
-    write_project(root, args.size, args.lang)
+    root = write_project(root, args.size, args.lang)
     print(f"sample written: {root / 'gate.html'}")
     return 0
 
