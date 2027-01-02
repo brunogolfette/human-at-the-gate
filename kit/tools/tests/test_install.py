@@ -615,13 +615,12 @@ class TestOnEverySystem(Base):
         self.assertNotRegex(re.sub(r'"[^"]*"', "", line), r"[&|<>^();,\\]")  # what cmd and PowerShell would take for something else is between quotes
 
     def terminals(self) -> dict[str, list[str] | None]:
-        """Each terminal of this machine, and how to give it a line (None: the one that Python calls)."""
+        """Each terminal of this system, and how to give it a line ([]: the one that Python calls; None: it is not on this machine)."""
         if os.name != "nt":
-            return {"sh": None}
-        found = {name: shutil.which(name) for name in ("powershell", "pwsh")}
-        out = {"cmd": None, **{name: [where, "-NoProfile", "-Command"] for name, where in found.items() if where}}
-        of_git = [x / "bin/bash.exe" for x in Path(shutil.which("git") or "x").resolve().parents if (x / "bin/bash.exe").is_file()]
-        return {**out, **({"the one of Git": [str(of_git[0]), "-c"]} if of_git else {})}
+            return {"sh": []}
+        of_git = next((x / "bin/bash.exe" for x in Path(shutil.which("git") or "x").resolve().parents if (x / "bin/bash.exe").is_file()), None)
+        found = {"PowerShell": (shutil.which("powershell"), "-NoProfile", "-Command"), "PowerShell 7": (shutil.which("pwsh"), "-NoProfile", "-Command"), "the one of Git": (of_git, "-c")}
+        return {"cmd": [], **{name: [str(where), *how] if where else None for name, (where, *how) in found.items()}}
 
     def test_the_commands_it_gives_work_pasted_in_each_terminal(self):
         """Word by word: the yes to the installation, and then the undo from the kit that is in the project."""
@@ -632,6 +631,8 @@ class TestOnEverySystem(Base):
         env = {**os.environ, "PATH": os.pathsep.join([str(path) if os.name != "nt" else str(Path(sys.executable).parent), os.environ["PATH"]])}
         for n, (name, how) in enumerate(self.terminals().items()):
             with self.subTest(name):
+                if how is None:
+                    self.skipTest(f"there is no such terminal on this machine: {name}")
                 p = self.project("full", name=f"R&D{n}")  # no space in it: nothing else would bring the quotes
                 before = tree(p)
 

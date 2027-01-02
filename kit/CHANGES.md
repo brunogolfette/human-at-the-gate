@@ -42,7 +42,8 @@ Besides that: `tools/call.py` says the number of the call, for the answer and fo
 - **No person has used 0.10 yet, and nobody has put it in a real project.** It has the kit's own tests, two installations and one first conversation by an AI that did not know it (one model, in one small
   invented project, with another AI as the person; what they found is already in the text), three invented projects taken all the way (install, one call to its answer, four changes,
   update, undo) and mistakes planted on purpose to see the tests fail. We do not know how long it takes a person: that test has not been done.
-- **Only on Linux.** The ends of line, the names and the paths of Windows were tried with files made to look like them. Nothing ran on Windows or on a Mac.
+- **It runs on Windows, on a Mac and on Linux, and no person has used it on any of them.** The kit's own tests passed on the three, on machines of GitHub, with Python 3.10.
+  Without proof: on Windows, stopping the command in the middle (Ctrl+C, a window that is closed) and the permissions of the files; on Windows and on a Mac, the page drawn in a browser.
 - **The yes is what the AI says it is.** The command asks for the code of the plan, and cannot know if the person saw the plan. What it writes can be undone.
 - **The command only guards its own hands.** The rules of `INSTALL.md` (delete nothing, send nothing, open no password) are a text, and a text does not hold an AI. The first time an AI that did not
   know the kit installed it, everything it wrote was right, and it had already printed the `.env` and a private folder before it read the rule. Now the rule is the first line, and the second one opened

@@ -203,6 +203,12 @@ class Base(unittest.TestCase):
         self.addCleanup(env.stop)
         os.environ.pop(check.RECEIPTS_ENV, None)
 
+    def at_ten(self) -> None:
+        """Ten in the morning, for the tools: the limit of these projects is 23:59, and a test about it does not depend on the hour it runs."""
+        clock = mock.patch.object(ev, "now", return_value=ev.now().replace(hour=10, minute=0))
+        clock.start()
+        self.addCleanup(clock.stop)
+
     def ok(self, result: tuple[int, str]) -> str:
         self.assertEqual(result[0], 0, result[1])
         return result[1]
@@ -335,6 +341,7 @@ class TestOpening(Base):
         self.assertIn("HH:MM", self.p.check("opening").line())
 
     def test_resuming_keeps_the_limits(self):
+        self.at_ten()
         self.p.opening()
         self.assertIn("I go on with the limits in force", self.ok(self.p.ev("resume")))
 
@@ -864,6 +871,7 @@ class TestPlanReading(Base):
         return dec
 
     def test_the_person_may_go_on_without_readings(self):
+        self.at_ten()
         dec = self.without_meter()
         code, msg = ev.check_budget(self.p.events())
         self.assertEqual(code, 0, msg)

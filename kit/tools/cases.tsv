@@ -47,3 +47,4 @@ K45	0.10 a project of 0.9.x goes on, and keeps its format	RUN python tools/run_t
 K46	0.10 all the tests except the ones of K34, with the kit in the folder of the project (0.9.x)	RUN python tools/run_tests.py --format root --without TestAKitThatWasChanged	exit=0; stdout_contains=passed
 K47	0.10 nothing to read is bigger than an AI takes	RUN python tools/run_tests.py TestTheSizeOfTheInstructions	exit=0; stdout_contains=passed
 K48	0.10 three projects, from the installation to the undo	RUN python tools/run_tests.py TestThreeProjects	exit=0; stdout_contains=passed
+K49	0.10 on Windows, Mac and Linux: UTF-8 in and out, and commands that can be pasted	RUN python tools/run_tests.py TestOnEverySystem	exit=0; stdout_contains=passed
