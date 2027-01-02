@@ -48,7 +48,12 @@ import unicodedata
 from datetime import datetime, timedelta
 from pathlib import Path
 
-KIT_VERSION = "0.9.3"  # the page, the zip and the command line help show it
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import local  # noqa: E402
+import places  # noqa: E402
+from places import NotRun, find_root  # noqa: E402,F401  (the other tools take them from here)
+
+KIT_VERSION = "0.10"  # the page, the zip and the command line help show it
 EVENTS_FILE = "events.jsonl"
 BASE_FILE = "measure/forecast_base.json"
 TYPES = (
@@ -85,24 +90,12 @@ LIST_MARKER_RE = re.compile(r"^(?:\d{1,3}[.)]|[-*+•·–—])\s+")
 NOTES: list[str] = []  # notes for the AI (the suggested sizes), printed after recording
 
 
-class NotRun(Exception):
-    """Did not run (exit 2)."""
-
-
 def now() -> datetime:
     return datetime.now().astimezone().replace(microsecond=0)
 
 
 def parse_time(value: str) -> datetime:
     return datetime.fromisoformat(value)
-
-
-def find_root(start: Path | None = None) -> Path:
-    here = (start or Path.cwd()).resolve()
-    for folder in [here, *here.parents]:
-        if (folder / "AGENTS.md").is_file():
-            return folder
-    raise NotRun("no AGENTS.md in this folder nor above it: run from inside the project")
 
 
 def read_text(path: Path, name: str = "") -> str:
@@ -224,6 +217,132 @@ def nothing_to_read(text: str) -> bool:
 def quote(text: str) -> str:
     norm = normalize_message(text)
     return norm if len(norm) <= MAX_TEXT else norm[:MAX_TEXT - 1] + "…"
+
+
+# ---------- what the page copies while the choice is not made ----------
+
+
+def _even(text: str) -> str:
+    """A copied text without what a chat does to it on the way: bold, code, quotations, bullets, other quotes, other spaces. Lines stay lines."""
+    text = re.sub(r"[*_`~\\]", "", readable(normalize_message(text)))
+    text = re.sub(r"(?<=\w)['’´](?=\w)", "’", text)  # it isn't a quote
+    text = re.sub("[\"'“”„‟«»″‘‚‛‹›´「」『』]|’(?!\\w)|(?<!\\w)’", '"', text)
+    lines = []
+    for line in text.split("\n"):
+        before = None
+        while line != before:
+            before, line = line, LIST_MARKER_RE.sub("", re.sub(r"^[\s>|#]+", "", line) + " ").strip()
+        lines += [re.sub(r"\s+", " ", line)] if line else []
+    return "\n".join(lines).casefold()
+
+
+def _words(sentence: str) -> str:
+    """The pattern that finds a sentence of the page by its words, with any sign or end of line between them; "" when it has no words."""
+    return r"\W+".join(re.escape(x) for x in re.findall(r"\w+", _even(sentence)))
+
+
+def _without_notes(text: str, sentences: list[tuple[str, str]]) -> str:
+    """A part of a copied message without its notes with no choice. In doubt a note is longer, and the person is asked."""
+    for before, after in sentences:
+        if not before:  # in another language the sentence may come after the note, or be only the quotes
+            found = re.match(rf".*(?<!\w){after}(?!\w)" if after else '".*"$', text, flags=re.S)
+            text = text[found.end():] if found else text
+            continue
+        found = re.search(rf"^\W*{before}(?!\w)", text, flags=re.M)
+        if not found:
+            continue
+        opened = re.match(r'[^\w"]*"', text[found.end():])
+        start = found.end() + (opened.end() if opened else 0)
+        said, end = text[start:], len(text)
+        if after:
+            end = start + max((m.end() for m in re.finditer(after, said)), default=len(said))
+        elif opened:  # up to its last quote at the end of a line; or up to the last quote, when that one closes it
+            closing = [m.end() for m in re.finditer(r'"[^\w"\n]*$', said, flags=re.M)] or ([said.rindex('"') + 1] if said.count('"') % 2 else [])
+            end = start + closing[-1] if closing else end
+        text = text[:found.start()] + "\n" + text[end:]
+    return text
+
+
+def _items(text: str, calls: dict[str, dict], sentences: list[tuple[str, str]], note: str) -> list[tuple[str | None, str]]:
+    """[(the number of the item, or None, what the message says of it)]. A line of a note may begin with the number of another item: inside a
+    sentence of the page that is not closed yet, it is still the note."""
+    lines, out = text.split("\n"), [(None, [])]
+    heads = [re.match(r'"?(\d+)"?:"?(?!\d)\s*', x) for x in lines]
+    heads = [h if h and h.group(1) in calls else None for h in heads]
+    for i, line in enumerate(lines):
+        said = "\n".join(out[-1][1])
+        opened = next((x for x in (re.match(rf'\W*{before}[^\w"]*"', said) for before, _ in sentences if before) if x), None) if heads[i] else None
+        if opened:
+            later = next((j for j in range(i + 1, len(lines)) if heads[j]), len(lines))
+            rest = "\n".join(lines[i:later])
+            closed = bool(re.search(r'"[^\w"]*$', said[opened.end():])) or said[opened.end() - 1:].count('"') % 2 == 0
+            closes = rest.count('"') % 2 == 1 and bool(re.search(r'"[^\w"]*$', rest)) and not (closed and note and re.search(note, rest))
+        if heads[i] and not (opened and (closes or not closed)):
+            out.append((heads[i].group(1), [line[heads[i].end():]]))
+        else:
+            out[-1][1].append(line)
+    return [(number, "\n".join(x)) for number, x in out]
+
+
+def still_missing(root: Path, events: list[dict], message: str, call_id: int | None) -> tuple[str, list[str]]:
+    """What a text copied from the page says that is not decided yet, about this call (None: about any): ("note", []) when it is only a note with no
+    choice, ("choice", the options) when no option was marked, ("answer", the questions) when a question of an item with options has no answer, and
+    ("", []) when it says none of that. What the page copies is known by its words, in every language, and not by its quotes and lines."""
+    import state  # noqa: E402  (state imports this file)
+
+    every = [*state.all_words().values(), *state.languages(root).values()]
+    sentences = list(dict.fromkeys(tuple(_words(x) for x in w["note_only"].split("{text}", 1)) for w in every if "{text}" in w.get("note_only", "")))
+    label = {_words(w["note_in_answer"].split("{text}")[0]) for w in every if "{text}" in w.get("note_in_answer", "")} - {""}
+    note = rf"(?:[^\w\s]\s*|^)(?:{'|'.join(label)})(?!\w)" if label else ""
+    none, blank = ("|".join(sorted({_words(w[key]) for w in every if w.get(key)} - {""})) for key in ("no_choice_yet", "no_answer_yet"))
+    calls = {str(e["id"]): e for e in events if e["type"] == "call"}
+    parts = _items(_even(message), calls, sentences, note)
+    left = [(number, _without_notes(text, sentences)) for number, text in parts]
+    mine = [x for x in left if call_id is None or x[0] in (None, str(call_id))]
+
+    def signs(text: str, m: re.Match) -> bool:  # between brackets or quotes, as the page writes it
+        return bool(re.search(r'[\[("]\s*\Z', text[:m.start()]) or re.match(r'[.\s]*[\])"]', text[m.end():]))
+
+    def empty(some: list[tuple[str | None, str]]) -> bool:
+        return not any(unicodedata.category(c)[0] in "LNS" for _, text in some for c in text)
+    if call_id is None and any(number and text != was and empty([(number, text)]) for (number, text), (_, was) in zip(left, parts)):
+        return "note", []  # one of the items has only a note, and nobody said which item this is about
+    if empty(mine):
+        if left != parts:
+            return "note", []
+        mine = left  # it says nothing of this item: what it says of the others is no answer to this one
+    for number, text in mine:
+        call = calls.get(number or str(call_id or ""))
+        options = call and (state.parse_options(call.get("text") or "")[1] or state.options_from_decision(root, call.get("ref"))[0])
+        letters = "|".join(o["id"].casefold() for o in options) if options else "[a-f]"
+        cut = re.search(note, text, flags=re.M) if note else None
+        said = text[:cut.start()] if cut else text  # what is in the note is the person talking
+        for m in re.finditer(rf"(?<!\w)(?:{none})(?!\w)", said) if none else ():
+            before, chosen = said[:m.start()], re.match(rf"\W*(?:{letters})(?!\w)", said)
+            if re.search(r"(?:^|\(\d+\))[^\w\n]*\Z", before, flags=re.M) or signs(said, m) and (re.search(r":\W*\Z", before) or cut and not chosen):
+                return "choice", [f"{o['id']} · {o['text']}" for o in options or []]
+        asked, questions = [], (call or {}).get("questions") or []
+        for m in re.finditer(rf"(?<!\w)(?:{blank})(?!\w)", said) if blank and (options or not call) else ():
+            place = re.search(rf"(?:^|:|\((\d+)\)|(?<!\w)(?:{letters}))[^\w\n]*\Z", said[:m.start()], flags=re.M)
+            if signs(said, m) and place:  # with no signs it may be what the person answered
+                n = int(place.group(1) or 1)
+                asked.append(questions[n - 1] if 0 < n <= len(questions) else "")
+        if asked:
+            return "answer", [q for q in asked if q]
+    return "", []
+
+
+def refuse_what_is_missing(root: Path, events: list[dict], message: str, call_id: int | None, a_yes: bool) -> None:
+    """A copied text that says what is missing is never a yes nor a decision. What the person did write may be kept as an answer that is not a yes."""
+    kind, asks = still_missing(root, events, message, call_id)
+    other = " (if this is about another item of the same message, say which one with --answers)" if call_id is None else ""
+    if kind == "note":
+        raise NotRun("this is only a note, copied from the page with no choice: it is a doubt, not an answer nor a decision. Answer what it says, in "
+                     "the chat, and record nothing: the item stays open. If it sounds like a choice, ask if it is: what they send back is the answer" + other)
+    if kind and a_yes:
+        why, ask = (("no option was marked", "ask which one they choose" + (f": {'; '.join(asks)}" if asks else "")) if kind == "choice" else
+                    ("a question has no answer yet", "ask them" + (": " + " ".join(f"«{q}»" for q in asks) if asks else " that question")))
+        raise NotRun(f"the text copied from the page says that {why}, so it is neither a yes nor a decision: {ask}{other}")
 
 
 def session_of(events: list[dict], event_id: int) -> list[dict]:
@@ -625,7 +744,7 @@ def check_budget(events: list[dict], at: datetime | None = None, fresh: int = FR
         left = (stop - at).total_seconds() / 60
         if left <= 0:
             return 1, (f"the stopping time was reached ({rule['stop_at']}, from decision {rule['stop_event']}): stop at "
-                       "the end of this step and propose a new time (python tools/events.py resume)")
+                       "the end of this step and propose a new time (" + places.command("events.py") + " resume)")
         lines.append(f"{left:.0f} min left until {rule['stop_at']}")
     else:
         lines.append("no stopping time (the person said so)")
@@ -680,7 +799,7 @@ def resume_proposal(events: list[dict], at: datetime | None = None) -> tuple[int
 
 
 def load_base(root: Path) -> dict:
-    path = root / BASE_FILE
+    path = places.kit_of(root) / BASE_FILE
     if not path.is_file():
         return {}
     try:
@@ -814,11 +933,23 @@ def item_origin(root: Path, item: str) -> dict:
             "decision": int(dec.group(1)) if dec else None}
 
 
+def standard_input() -> str:
+    """What came by standard input, read as UTF-8 on every system. Windows would read it in the letters of that machine, and the words of the person would
+    be recorded with others, with no error. What is not UTF-8 is refused: nobody guesses what the person wrote."""
+    if not hasattr(sys.stdin, "buffer"):
+        return sys.stdin.read()
+    try:
+        return sys.stdin.buffer.read().decode("utf-8-sig").replace("\r\n", "\n")
+    except UnicodeDecodeError as error:
+        raise NotRun("--message -: what came by standard input is not in UTF-8, and it would be recorded with other letters. Send it in UTF-8, or write the "
+                     "message in the command itself") from error
+
+
 def read_message(value: str | None) -> str | None:
     """--message: the text as it arrived; "-" reads it from standard input (for long messages, or with quotes)."""
     if value is None:
         return None
-    text = sys.stdin.read() if value == "-" else value
+    text = standard_input() if value == "-" else value
     norm = normalize_message(text)
     if not norm:
         raise NotRun("--message is empty: copy the message of whoever answered, as it arrived")
@@ -832,7 +963,7 @@ def read_message(value: str | None) -> str | None:
 def build_event(args: argparse.Namespace, events: list[dict], root: Path) -> dict:
     kind = args.type
     if kind == "call":
-        raise NotRun("a call is recorded with python tools/call.py (it rebuilds the page and writes the snapshot)")
+        raise NotRun(f"a call is recorded with {places.command('call.py')} (it rebuilds the page and writes the snapshot)")
     if kind == "invalidate" and not (args.text or "").strip():
         args.text = args.reason
     text = (args.text or "").strip()
@@ -842,6 +973,8 @@ def build_event(args: argparse.Namespace, events: list[dict], root: Path) -> dic
         raise NotRun(f"--text has {len(text)} characters; the most is {MAX_TEXT} (the detail goes in a file, by --ref)")
     if args.item and not ITEM_RE.match(args.item):
         raise NotRun("--item must be project, epic-NNN or spike-NNN (three digits)")
+    if args.ref:
+        args.ref = places.given(root, args.ref, "--ref")
     if args.ref and not (root / args.ref).exists():
         raise NotRun(f"--ref points to a file that does not exist: {args.ref}")
     ids = by_id(events)
@@ -876,6 +1009,8 @@ def build_event(args: argparse.Namespace, events: list[dict], root: Path) -> dic
         origin = echo_of(sources, fields)
         if origin:
             raise NotRun(f"this is your own text, not the person's: --message is equal to {origin}")
+        if kind in ("answer", "decision"):
+            refuse_what_is_missing(root, events, message, args.answers, kind == "decision" or (args.approved or "").strip().lower() == "yes")
         event["who"] = who
         event.update(fields)
     elif kind == "invalidate" and (message is not None or args.who):  # who asked for it, in their words: the page shows it
@@ -1000,7 +1135,7 @@ def build_event(args: argparse.Namespace, events: list[dict], root: Path) -> dic
             event["rule"] = True
         if args.replaces is not None:
             if args.replaces not in {e["id"] for e in rules(events)}:
-                raise NotRun(f"--replaces {args.replaces}: it is not a rule in force (python tools/events.py resume lists them)")
+                raise NotRun(f"--replaces {args.replaces}: it is not a rule in force ({places.command('events.py')} resume lists them)")
             event["replaces"] = args.replaces
         if args.no_meter:  # the person does not know, or has no usage page: go on without readings
             event["no_meter"] = True
@@ -1034,7 +1169,7 @@ def build_event(args: argparse.Namespace, events: list[dict], root: Path) -> dic
         last_env, unknown = doubts(events)
         if args.stage == "page" and last_env is None:
             raise NotRun("before the page, check the environment: what this machine can open for this problem "
-                         "(python tools/events.py add --type environment --role coordination --network ... --data ... "
+                         f"({places.command('events.py')} add --type environment --role coordination --network ... --data ... "
                          "--access ... --text \"what I tried and what happened\")")
         if item.startswith("epic-") and unknown:
             raise NotRun(f"the environment (#{last_env['id']}) says 'unknown' in {', '.join(unknown)}: that becomes a "
@@ -1230,12 +1365,16 @@ def reading_list(root: Path) -> list[str]:
         return len(text.split())
 
     lines, total = [], 0
-    for name in ("AGENTS.md", "STATE.md", "STATE_NOTES.md", "JOURNAL.md"):
-        path = root / name
+    installed = places.is_installed(root)
+    first = {"hatg/kit/AGENTS.md": root / "kit" / "AGENTS.md", "hatg/local/rules.md": root / "local" / "rules.md"} if installed else {
+        "AGENTS.md": root / "AGENTS.md"}
+    said = {name: f"{places.RECORDS}/{name}" if installed else name for name in ("STATE.md", "STATE_NOTES.md", "JOURNAL.md")}
+    for shown, path in {**first, **{said[name]: root / name for name in said}}.items():
+        name = path.name
         if not path.is_file():
             continue
         try:
-            text, what = read_text(path), name
+            text, what = read_text(path), shown
         except NotRun as error:
             lines.append(f"  {error}")
             continue
@@ -1243,7 +1382,7 @@ def reading_list(root: Path) -> list[str]:
             entries = re.split(r"^## ", text, flags=re.M)
             if len(entries) < 2:
                 continue
-            text, what = entries[1], "the last entry of JOURNAL.md"
+            text, what = entries[1], f"the last entry of {shown}"
         n = words(text)
         total += n
         over = (f" (over {NOTES_WORDS}: take out what no longer changes the next step; it belongs in the journal)"
@@ -1251,8 +1390,20 @@ def reading_list(root: Path) -> list[str]:
         lines.append(f"  {what}: {n} words{over}")
     if not lines:
         return []
+    lines += ["  " + x for x in role_lines(root)]
     return [f"to go on, read only this ({total} words), and the files of the piece under way:", *lines,
             "  the rest is history: search in it, do not read it whole"]
+
+
+def role_lines(root: Path, role: str | None = None) -> list[str]:
+    """What the person added to a role of the kit (hatg/local/roles/), to be read after the kit's text of that role."""
+    out = []
+    for name in [role] if role else local.KIT_ROLES:
+        found = local.role_files(root, name)
+        if len(found) > 1:
+            out.append(f"the role {name} reads two files, in this order: " + ", ".join(
+                f"{places.RECORDS}/{x.relative_to(root).as_posix()}" for x in found))
+    return out
 
 
 def summary(root: Path, events: list[dict]) -> list[str]:
@@ -1304,12 +1455,12 @@ def rebuild_page(root: Path) -> None:
     try:
         gate.refresh(root)
     except Exception as error:  # noqa: BLE001  (the event is already recorded)
-        print(f"the event is recorded, but the page was not rebuilt ({error}): fix it and run python tools/gate.py")
+        print(f"the event is recorded, but the page was not rebuilt ({error}): fix it and run {places.command('gate.py')}")
 
 
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=f"The project's events (Human at the Gate, kit {KIT_VERSION}).")
-    parser.add_argument("--root", help="the project folder (default: the one with AGENTS.md, from here up)")
+    parser.add_argument("--root", help="the folder of the project (default: the one we are in)")
     sub = parser.add_subparsers(dest="cmd", required=True)
     add = sub.add_parser("add", help="records an event (the time comes from the clock)")
     add.add_argument("--type", required=True, choices=TYPES)
@@ -1371,17 +1522,17 @@ def make_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="replace")
+    places.speak_utf8()
     try:
         args = make_parser().parse_args(argv)
     except SystemExit as error:
         return 0 if error.code == 0 else 2
     NOTES.clear()
     try:
-        root = Path(args.root).resolve() if args.root else find_root()
-        if args.root and not (root / "AGENTS.md").is_file():
-            raise NotRun(f"{root} has no AGENTS.md")
+        root = places.root_from(args.root) if args.root else find_root()
+        half = places.half_done(root)
+        if half and (args.cmd == "resume" or args.cmd == "add" and args.type == "session_start"):
+            print(half)
         events, problems = read_events(root)
         if problems:
             raise NotRun("; ".join(problems))
@@ -1398,7 +1549,7 @@ def main(argv: list[str] | None = None) -> int:
                 extra = " · " + forecast_text({**event["forecast"]})
             print(f"event {event['id']} recorded · {event['type']} · {event['role']} · {short_time(event['time'])}{extra}")
             if event["type"] == "stage_start":  # whoever starts a piece sees them, whatever is left of the conversation
-                for line in rule_lines(read_events(root)[0]):
+                for line in [*rule_lines(read_events(root)[0]), *role_lines(root, event["role"])]:
                     print(line)
             for note in NOTES:
                 print(note)
@@ -1423,7 +1574,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(line)
             if found:
                 print(f"what the person decided, the last {min(len(found), LAST_DECISIONS)} of {len(found)} (all of them, or the ones "
-                      "about something: python tools/events.py decisions --find \"<words>\"):")
+                      f"about something: {places.command('events.py')} decisions --find \"<words>\"):")
                 print("\n".join("  " + x for x in found[:LAST_DECISIONS]))
             print("\n".join(reading_list(root)))
             return code

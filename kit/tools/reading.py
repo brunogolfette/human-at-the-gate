@@ -10,11 +10,14 @@ from __future__ import annotations
 import html
 import re
 import sys
+import textwrap
 from pathlib import Path
 from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check  # noqa: E402
+import local  # noqa: E402
+import places  # noqa: E402
 import state  # noqa: E402
 
 E = html.escape
@@ -49,7 +52,8 @@ class Links:
         if state.is_link(path):
             return path
         if path.lower().endswith(".md"):
-            name = flat((self.root.name + "/" if self.prefix else "") + path) + ".html"
+            of_project = "project/" + path[3:] if path.startswith("../") else path
+            name = flat((places.project_of(self.root).name + "/" if self.prefix else "") + of_project) + ".html"
             self.store[name] = (self.root, path)
             return f"{FOLDER}/{quote(name)}"
         return self.prefix + quote(path)
@@ -105,6 +109,42 @@ def table_cells(line: str) -> list[str]:
     if body.endswith("|") and not body.endswith("\\|"):
         body = body[:-1]
     return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", body)]
+
+
+BLOCK = re.compile(r"^\s*((?:[-*+]|\d{1,3}[.)])(?=\s))?\s*(`{3,}|~{3,})[^`]*$")
+
+
+def steps(text: str) -> tuple[str, str]:
+    """Where and how to try something: (for the page, for the chat). What is in a block (``` or ~~~, also pushed to the right inside a list) is an address
+    ready to paste: it stays letter by letter, alone in its line; in the chat, in a block at the margin, which every chat draws. With no block, one line."""
+    page, chat, block, sign = [], [], [], ""
+
+    def close() -> None:
+        lines = [x.rstrip() for x in textwrap.dedent("\n".join(block)).split("\n") if x.strip()]
+        fence = "`" * max(3, 1 + max((len(x) for x in re.findall("`+", "\n".join(lines))), default=0))
+        page.extend(lines)
+        chat.extend([fence, *lines, fence])
+        block.clear()
+    for line in text.replace("\r\n", "\n").strip("\n").split("\n"):
+        opens = None if sign else BLOCK.match(line)
+        if opens:
+            sign = opens.group(2)
+            page += [opens.group(1)] if opens.group(1) else []
+            chat += [opens.group(1)] if opens.group(1) else []
+        elif sign and re.match(rf"^\s*{sign}{sign[0]}*\s*$", line):
+            close()
+            sign = ""
+        elif sign:
+            block.append(line)
+        elif line.strip():
+            page.append(line.replace("`", "").strip())
+            chat.append(line.strip())
+    if sign:
+        close()
+    said = "\n".join(chat)
+    if not re.search("^```", said, flags=re.M):
+        return "\n".join(page), " ".join(page)
+    return "\n".join(page), ("\n\n" if re.match(r"```|[-*+]\s|\d{1,3}[.)]\s", said) else "") + said  # a list and a block begin in a line of their own
 
 
 def md_html(text: str, top: int = 1) -> str:
@@ -262,17 +302,22 @@ summary{cursor:pointer;color:var(--soft);font-weight:650}
 """
 
 
-def reading_page(root: Path, path: str, w: dict[str, str]) -> str:
+def shown_path(root: Path, path: str) -> str:
+    """The path as the person sees it, from the folder of their project."""
+    return path if not places.is_installed(root) else path[3:] if path.startswith("../") else f"{places.RECORDS}/{path}"
+
+
+def reading_page(root: Path, path: str, w: dict[str, str], look: str = "") -> str:
     body, _ = front_html(root, path)
     text = state.read(root / path) or ""
     rest = check.strip_comments(split_layers(path, text)[1]).strip()
     title = state.doc_title(root, path) or path.rpartition("/")[2]
     back = f'<p><a href="../{PAGE}">{E(w["back"])}</a></p>'
     method = (f'<details><summary>{E(w["rep_method_h"])}</summary>{md_html(rest)}'
-              f'<p class="file">{E(state.say(w, "read_file", path=path))}</p></details>') if rest else ""
+              f'<p class="file">{E(state.say(w, "read_file", path=shown_path(root, path)))}</p></details>') if rest else ""
     return (f'<!DOCTYPE html>\n<html lang="{E(w["lang_tag"])}">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-            f'<meta name="color-scheme" content="light dark">\n{MARK}\n<title>{E(title)}</title>\n<style>{CSS}</style>\n'
+            f'<meta name="color-scheme" content="light dark">\n{MARK}\n<title>{E(title)}</title>\n<style>{CSS}{look}</style>\n'
             f'</head>\n<body><main>{back}{body if body is not None else "<p>" + E(w["read_failed"]) + "</p>"}{method}{back}'
             "</main></body></html>\n")
 
@@ -283,7 +328,8 @@ def write_pages(root: Path, store: dict[str, tuple[Path, str]], w: dict[str, str
     for old in folder.glob("*.html") if folder.is_dir() else []:
         if MARK in (state.read(old) or ""):
             old.unlink()
+    look = local.theme(root)
     if store:
         folder.mkdir(exist_ok=True)
     for name, (source, path) in sorted(store.items()):
-        (folder / name).write_text(reading_page(source, path, w), encoding="utf-8", newline="\n")
+        (folder / name).write_text(reading_page(source, path, w, look), encoding="utf-8", newline="\n")

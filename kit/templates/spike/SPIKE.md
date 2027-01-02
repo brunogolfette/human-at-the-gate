@@ -35,5 +35,5 @@ the person's decision, in decisions/.>
 ## The review
 
 <The reviewer checks it in REVIEW.md, in this folder, and says APPROVED or CHANGES. The person decides whether to accept
-the answer. Only then coordination records: python tools/events.py add --type spike --role coordination --item spike-<NNN>
+the answer. Only then coordination records: python hatg/kit/tools/events.py add --type spike --role coordination --item spike-<NNN>
 --result answered --decision <id of the person's decision> --text "<the answer in one line, in the person's words>">

@@ -1,3 +1,88 @@
+# From kit 0.9.3 to 0.10: the kit in a project that already exists
+
+Someone put 0.9.1 in a big project that already existed, in almost 5 hours, by hand. The kit was made for an empty folder: copied over a project, it replaced its
+`README.md`, `AGENTS.md` and `.gitignore`. This version has a path for it, and the same path for a new project.
+
+## What changed, and why
+
+1. **Everything of the kit is in one folder, `hatg/`.** Of the project, only `AGENTS.md` and `CLAUDE.md` change (the second one only if there is one), and only between two marks. The
+   records (`hatg/`) and the project are now two folders for every tool: `--show README.md` shows a file of the project, the acceptance check of a delivery runs in the
+   project, and the tools find their folder by where they are, not by the closest `AGENTS.md`. A record written by mistake in the folder of the project is refused.
+2. **One command, `tools/kit.py`, with install, update and undo.** It shows what it will do and writes nothing without a yes to that plan: if the project changed since, it
+   shows again. It stops and asks when something is not saved in git, when there is no git, or when another file may keep the AI from reading `AGENTS.md`. It refuses a `hatg/`
+   that already exists, a shortcut to another place, broken marks. If anything breaks in the middle, the project goes back to what it was. `AGENTS.md` and `CLAUDE.md` are never open
+   half written: the new text goes into a file in `hatg/`, and takes the place of the old one at once.
+3. **Four proofs, by the command itself:** the tests of the project give the same result, the page is ready to open, only what was said changed, undo gives the project back. Each one passed,
+   failed, did not run or does not apply. What did not run never counts as passed: tests that end with an error and say no number, or that ran none, did not run. The comparison of the files goes
+   after everything that runs, the tests of the project included.
+4. **What the person changes has its own folder, `hatg/local/`:** settings, sentences, colours, roles, templates and rules, read over the kit's. What is not written there goes on
+   coming from the kit. In 0.9.x, changing the kit meant editing its files, and making the changes again in each version.
+5. **No file there loosens a gate.** The sentences that warn the person stay the kit's, also in English or Portuguese under another name (`en-US`); a look that hides something or is hard to read is left out; a setting that does not exist does
+   nothing; the first message keeps its promises, in whatever shape or name; no code there runs. A rule that seems to loosen a gate becomes a warning for the AI.
+6. **The list of the version** (`tools/files.json`): each file and its print. An update changes what is as it came out, and stops at what somebody changed, with its place in
+   `hatg/local/`. The prints of the installed version are also in `hatg/install.json`: a list made again inside `hatg/kit/` hides nothing.
+7. **The conversation stays out of git, unless the person says yes.** The installation asks. `hatg/` has its own `.gitignore`; the one of the project is not touched. That
+   file is never saved in git: saved in the branch of the installation, it would leave with the branch, and the records, which stay in the folder, would go into git with the next `git add -A` of another
+   one. In a copy that comes without it (a clone), the first tool that runs writes it again.
+8. **`AGENTS.md` got smaller:** 0.9.3 had 34,183 bytes, more than the 32,768 where Codex stops joining instructions by default. Now it has 29,985, and the block in the project's `AGENTS.md`
+   has less than 700. What is needed only at one moment went to `gate/CYCLE.md` and `gate/PAGE.md`. Every command in the texts has its whole path.
+9. **A note with no option chosen is copied too.** A person wrote a doubt in the note, and the page only said to choose an option. Now it is copied as a doubt: the AI answers it, the item stays open, and the tools refuse to record it as an answer or a decision.
+   When the question was answered and no option was marked, or the other way round, the copied text says what is missing, and the tools do not record a yes nor a decision from it: they say what to ask.
+   The tools know these sentences by their words, whatever the chat did to the quotes, the bold or the lines. A line of a note that begins like the answer of another item ("3: A") is copied as "3 : A".
+10. **A step on the person's computer brings the whole address,** alone in a block, ready to paste. The same person did not find a folder from a description of the way there.
+   The block may be inside a numbered list, or made with `~~~`: in the chat it always goes at the margin. On the page, two spaces in the name of a folder stay two.
+11. **What is written in `hatg/` while `undo` runs the tests of the project is not lost.** It looks at the records again before it copies them, and once more before the folder goes: if somebody wrote there, it
+   stops, says the names and leaves the project as it was. An update that was cut says the name of every file to copy, and not only the first six.
+
+Besides that: `tools/call.py` says the number of the call, for the answer and for the notes; the tests do not break when a file of the project has a name that Windows cannot write; and
+`tools/verify.py` gives each case 900 seconds.
+
+## What this version still does not guarantee
+
+- **No person has used 0.10 yet, and nobody has put it in a real project.** It has the kit's own tests, two installations and one first conversation by an AI that did not know it (one model, in one small
+  invented project, with another AI as the person; what they found is already in the text), three invented projects taken all the way (install, one call to its answer, four changes,
+  update, undo) and mistakes planted on purpose to see the tests fail. We do not know how long it takes a person: that test has not been done.
+- **It runs on Windows, on a Mac and on Linux, and no person has used it on any of them.** The kit's own tests passed on the three, on machines of GitHub, with Python 3.10.
+  Without proof: on Windows, stopping the command in the middle (Ctrl+C, a window that is closed) and the permissions of the files; on Windows and on a Mac, the page drawn in a browser.
+- **The yes is what the AI says it is.** The command asks for the code of the plan, and cannot know if the person saw the plan. What it writes can be undone.
+- **The command only guards its own hands.** The rules of `INSTALL.md` (delete nothing, send nothing, open no password) are a text, and a text does not hold an AI. The first time an AI that did not
+  know the kit installed it, everything it wrote was right, and it had already printed the `.env` and a private folder before it read the rule. Now the rule is the first line, and the second one opened
+  neither. Once is not a proof. Proof 3 looks at every file of the project by size,
+  time and permissions, right after the installation; it does not see what the AI does later, nor inside a folder that starts with "_".
+- **"The page is ready to open" means that it was written, and whole.** No browser looks at it.
+- **Proof 1 compares the exit and the numbers that the test program says.** With a program that says no numbers and ends well, only the exit; if it ends with an error, "did not run". Tests that change from one
+  run to the next may fail it, and the project then goes back.
+- **What the tests of the project write on every run is not compared by proof 3,** and it says which files: they changed before anything of ours was there. A file that git keeps is compared by its text, even so.
+  And if the tests change a file only because the kit is there, the proof fails and says it, and what they wrote stays: it is not ours to put back.
+- The warning about a rule that loosens a gate knows some sentences, in English and Portuguese. Another way of saying it passes with no warning; the tools go on refusing what they refused before.
+- In a language that the kit does not have, the sentences that warn the person, and the promises of the first message, are translated by whoever adds it, and nobody checks them: the tools tell the AI so each time, with
+  how many they are and the names of the first 8. The same with a sentence in English or Portuguese under the name of another language: it is recognized only when it has 4 words or more and 2 of each 3 are words of the page. A shorter one, or one
+  with other words, is used, with that same warning.
+- A copied note that lost its quotes on the way, with a line typed by hand like "3: A" in it, may be read as the answer of item 3. The page never copies such a line; a text written by hand may have it.
+- "[no answer yet]" without its brackets is taken as the person's own words: somebody may answer a question with "no answer yet". And an item with no options is not refused when one of its questions has no answer: the AI
+  is told to ask.
+- The name of a tab is also in other sentences: changing it in one does not change it in the others.
+- A theme may still be ugly, and the letters may be a font that does not read well. Only sizes and contrast are checked.
+- The code of the tools and the shape of the page have no place in `hatg/local/`. Whoever changes them in `hatg/kit/` has to make the change again at each update.
+- With the conversation out of git, the records exist only in that folder. The kit makes no copy of them. Opening another branch, or a commit from before the installation, does not touch them, and `git clean -fd` does
+  not either; `git clean` with `-x` deletes them, `git stash -a` takes them out of the folder and puts them inside git, and `git worktree remove` deletes the ones of that folder without
+  asking. The installation says so before the yes; nothing here can stop it.
+- In a clone, the records are hidden from the first tool of the kit that runs there. A file written by hand in `hatg/` before that is not.
+- If the computer turns off, or the program is killed, in the middle of the installation or of an undo, `undo` finishes it. An installation that stopped there may already work, and be used for weeks: `events.py resume`,
+  `check.py` and the start of a session say it, and `undo` lists all that was written in `hatg/` since, in `hatg/local/` and `hatg/kit/` too, before it takes anything out. To go on, the installation is made again, and what was
+  kept is copied back by hand. In the middle of an update, the old kit may be left in `hatg/.kit-old/`, whole: `update` says how to put it back. When only the
+  deletion of the old folder was left (`hatg.leaving/`, `hatg/.kit-gone/`), the same command finishes it.
+- Correcting the first yes of a project under way (taking the answer out and recording it again) moves the end of the opening to the new answer, and `check.py opening` may fail from then on. It was so in 0.9.x.
+- What 0.9.3 did not guarantee is still true, except the part about an empty folder (below).
+
+## A project that started with 0.9.x
+
+It has the kit in its own folder, and goes on working like that: nothing changes its format by itself, and `tools/kit.py` refuses to touch it. You may stay with the version you have. To bring
+these tools, copy the files of the kit over, as before (never the ones of the project), and read the paths without `hatg/kit/`, `hatg/local/` and `hatg/`: `AGENTS.md` says so at the top. There, `hatg/local/`
+does not exist, and what you change goes in the files of the kit, as before.
+
+---
+
 # From kit 0.9.2 to 0.9.3: three things a project that already existed found
 
 Someone installed 0.9.1 in a big project that already existed, in almost 5 hours. The person who will use it has not used it yet: this is

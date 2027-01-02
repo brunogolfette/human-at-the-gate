@@ -1,6 +1,6 @@
 # Human at the Gate: o guia
 
-**Para o kit 0.9.3** · dezembro de 2026 · [English version](../en/guide.md) · [O artigo](article.md)
+**Para o kit 0.10** · dezembro de 2026 · [English version](../en/guide.md) · [O artigo](article.md)
 
 Este guia mostra como usar o kit, passo a passo, com dois exemplos: um aplicativo pequeno e uma pilha de burocracias.
 Você não precisa programar para acompanhar.
@@ -40,13 +40,33 @@ Levam poucos minutos e já mudam o jeito de trabalhar com uma IA.
 mais novo no computador (as ferramentas do kit não usam mais nada). As versões anteriores do kit rodaram no Codex, no
 Gemini e no Claude.
 
-1. Crie uma pasta vazia para o seu projeto. Se você já tem anotações ou arquivos dele, ponha numa pasta chamada `data/`.
-2. Abra o seu programa de IA nessa pasta, e só nela.
-3. Cole: **"Baixe https://github.com/brunogolfette/human-at-the-gate (git clone ou o zip) numa pasta temporária, fora desta. Copie para esta pasta só o que está dentro da pasta kit/ dele, com os arquivos ocultos. Depois leia o AGENTS.md daqui e comece."**
-   O `AGENTS.md` é o arquivo do kit que diz à IA como trabalhar.
+Os passos são os mesmos para um projeto novo e para um que já existe.
 
-Se a sua IA não puder baixar, copie você mesmo o que está dentro de `kit/` para a pasta e escreva só: **"Leia o AGENTS.md e
-comece."**
+1. Abra o seu programa de IA na pasta do seu projeto, e só nela. Para um projeto novo, crie uma pasta vazia.
+2. Cole: **"Baixe https://github.com/brunogolfette/human-at-the-gate (git clone ou o zip) numa pasta fora desta. Antes de abrir qualquer coisa aqui, leia o INSTALL.md, que está dentro da pasta kit/ dele. Depois ponha o kit neste projeto. Me mostre antes o que vai mudar, e espere
+   o meu sim."** Se a sua IA não puder baixar, baixe você o zip, abra em qualquer lugar fora do projeto e diga à IA onde ele está.
+3. Depois do seu sim, abra uma conversa nova na mesma pasta e escreva: **"Leia o AGENTS.md e comece."** O `AGENTS.md` é o arquivo que os programas de IA leem ao chegar; agora ele
+   diz onde está o kit.
+
+Se você já tem anotações ou arquivos de um projeto novo, ponha em `hatg/data/` antes de começar: essa pasta fica fora do git.
+
+### O que ele faz num projeto que já existe
+
+Antes de escrever qualquer coisa, a IA te mostra o que vai mudar, e pergunta. A lista inteira:
+
+- **Uma pasta nova, `hatg/`,** com o kit, os seus ajustes e os registros do trabalho.
+- **Algumas linhas no fim do `AGENTS.md`,** entre duas marcas, e uma no `CLAUDE.md`, se você tiver. Se você não tem `AGENTS.md`, ele é criado.
+- **Mais nada.** O seu `README.md`, o seu `.gitignore`, o seu código e as suas decisões antigas ficam como estão, e as suas regras para a IA continuam valendo.
+
+Ela para e te pergunta se há algo por salvar no git, se não há git, ou se outro arquivo pode fazer a IA não ler o `AGENTS.md`. Uma pergunta é sempre sua: **a nossa
+conversa vai para o git?** Os registros guardam as suas palavras, e outras pessoas podem ver um repositório. A sugestão é não. Aí eles existem só naquela
+pasta do seu computador. Abrir outro ramo não mexe neles; um `git clean` com `-x`, ou apagar a pasta, leva tudo para sempre. O `git stash -a`
+tira os registros da pasta e os põe dentro do git, e o `git worktree remove` apaga os daquela pasta sem perguntar.
+
+Depois de escrever, ela prova quatro coisas e te diz cada uma: os testes do seu projeto dão o mesmo resultado de antes, a página foi escrita e está pronta para abrir, só mudou o que foi dito, e desfazer devolve o
+projeto. Se uma falhar, o projeto volta a ser o que era. "Não rodou" não é "passou": se ninguém disse como rodar os seus testes, é isso que aparece.
+
+Para tirar um dia, peça à IA para desfazer o kit. Ela pergunta antes o que fazer com os registros.
 
 Por enquanto, use no computador: no celular ainda não foi testado.
 
@@ -91,7 +111,7 @@ Se está certa, diga "aprovo". Sem isso, a IA não constrói nada.
 
 ## O Gate, item por item
 
-Quando a IA precisa de você, ela manda uma mensagem com o endereço de uma página, `gate.html`, que fica na sua pasta.
+Quando a IA precisa de você, ela manda uma mensagem com o endereço de uma página, `gate.html`, que fica na pasta `hatg/` do seu projeto.
 Abra com dois cliques. Funciona sem internet.
 
 Cada coisa que espera por você é um item, e cada item se lê sozinho:
@@ -296,7 +316,7 @@ No fim de uma semana, escreva uma linha:
 - quantos minutos levou, se você mediu. Se não mediu, escreva **"não medido"**. Nunca zero, nunca um chute.
 
 A página ajuda com a primeira: ela mostra quantas vezes a IA te chamou nos últimos sete dias. Se você quiser que cada chamada
-pergunte quantos minutos aquilo pediu de você, escreva `measure = yes` no `gate.conf`. Sempre pode deixar em branco.
+pergunte quantos minutos aquilo pediu de você, escreva `measure = yes` no `hatg/local/gate.conf`. Sempre pode deixar em branco.
 
 Se você foi chamado muitas vezes e não mudou nada, algumas dessas B podem ser A. Se aprovou tudo em segundos, escolha
 dois itens e confira de novo. O número sozinho não diz qual dos dois casos é o seu.
@@ -328,28 +348,32 @@ O [SECURITY.md](../SECURITY.md) (em inglês) diz o que o kit protege e o que nã
 ## Para quem instala
 
 - **A língua.** O kit é em inglês e a IA fala a língua da pessoa. As palavras da própria página vêm em inglês e em
-  português do Brasil. A IA acerta isso nos primeiros minutos. Para fazer à mão, copie o `templates/gate.conf` para a
-  raiz do projeto, ao lado do `AGENTS.md`, e escreva nele `lang = pt-BR`. Outra língua é um bloco a mais no
-  `tools/page/words.json`, com as mesmas chaves.
+  português do Brasil. A instalação ou a IA acerta isso. Para fazer à mão, escreva `lang = pt-BR` no
+  `hatg/local/gate.conf`. Outra língua vai no `hatg/local/words.json`, com as mesmas chaves do `hatg/kit/tools/page/words.json`.
+- **O que a pessoa muda tem a sua própria pasta,** a `hatg/local/`: frases, cores, letras, regras, papéis e modelos. Uma versão nova do kit toma o lugar da `hatg/kit/`
+  e não toca nela. Nenhum arquivo dali afrouxa um portão, e as frases que avisam a pessoa continuam sendo as do kit. O código e a estrutura da página não têm lugar ali.
+- **Uma versão nova** entra com `python <o kit novo>/tools/kit.py update --project .`, e o kit sai com `python hatg/kit/tools/kit.py undo --project .`. Os dois mostram antes, e esperam
+  um sim. Um projeto que começou com a 0.9.x tem o kit na própria pasta e continua assim.
 - **A primeira frase diz `AGENTS.md` de propósito.** Alguns programas leem esse arquivo sozinhos e outros não. Uma
   abertura mais longa, com três linhas fixas que mandam a IA chamar e esperar, está no `templates/SESSION_OPENING.md`
   (em inglês).
-- **Se o computador é de outra pessoa,** deixe um atalho do `gate.html` na área de trabalho dela, explique as três
+- **Se o computador é de outra pessoa,** deixe um atalho do `hatg/gate.html` na área de trabalho dela, explique as três
   palavras lá de cima e fique perto na primeira conversa.
 - **Se você deixar uma IA respondendo no seu lugar,** tem de ser outra IA, fora daquela conversa, e pelo menos um portão
   continua seu. Comece com a abertura mais longa, aí de cima, e diga nela quem responde. Aqui o recibo vale o
-  trabalho: cada mensagem que você manda, fora da pasta do projeto (`tools/receipt.py`), e a conferência compara: `python tools/check.py
+  trabalho: cada mensagem que você manda, fora da pasta do projeto (`hatg/kit/tools/receipt.py`), e a conferência compara: `python hatg/kit/tools/check.py
   person --receipts "<o caminho do recibo>"`. A gente faz isso porque uma vez um agente respondeu os próprios portões e
   todas as outras conferências passaram. O recibo só prova algo se o agente não consegue escrever nele, nem na cópia do kit que compara.
 - **Para testar o próprio kit,** na pasta dele: `python tools/run_tests.py` e `python tools/verify.py`. Saem 0 (passou),
   1 (reprovou) ou 2 (não rodou). O zip que o `tools/package.py` monta vem sem os testes.
-- **Se o projeto for para um lugar público,** deixe a conversa de fora: o `events.jsonl` guarda partes do que você escreveu no chat, e as
-  notas e o diário também. A lista está no `AGENTS.md`, em "The exit gate".
+- **Se o projeto for para um lugar público,** deixe a conversa de fora: tudo o que está em `hatg/`, menos `kit/` e `local/`. O `events.jsonl` guarda partes do que
+  você escreveu no chat, e as notas e o diário também. A menos que você tenha dito sim na instalação, o git já deixa isso de fora.
 
 ## O que a gente ainda não sabe
 
-A versão 0.9.3 é nova, e nenhuma pessoa usou ainda. Uma pessoa instalou a 0.9.1 num projeto que já existia, em quase 5 horas; quem vai
-usar ainda não usou. Esta versão conserta três coisas que essa instalação achou, e tem só os testes do próprio kit.
+A versão 0.10 é nova, e nenhuma pessoa usou ainda. Ela tem só os testes do próprio kit: levamos três projetos inventados da instalação até o desfazer, no Linux, e ninguém a pôs num projeto de
+verdade. Não sabemos quanto tempo a instalação leva para uma pessoa: esse teste não foi feito. Antes dela, uma pessoa instalou a 0.9.1 num projeto que já existia, à mão, em quase 5 horas; quem vai
+usar ainda não usou. A 0.9.3 conserta três coisas que essa instalação achou.
 A 0.9.2 passou por três corridas simuladas, cada uma com um modelo Claude diferente no trabalho e
 outra IA no papel da pessoa: duas entregaram, a do modelo menor não. Um teste de fora achou quatro coisas na 0.9.1 (nele, uma IA fez os
 dois papéis): a 0.9.2 conserta três e põe a quarta à vista, uma resposta inventada pela IA. Com a 0.9.1, uma IA no papel da pessoa levou um script pequeno até o fim, e nenhuma pessoa fez isso. A 0.9 passou por duas corridas medidas; as 15 de

@@ -8,8 +8,8 @@
 
 *A página que o kit monta para você. O projeto da foto é inventado.*
 
-É uma pasta de arquivos simples. Você copia para dentro de um projeto, e a IA de programar que você já usa (Codex, Claude
-Code, Gemini) passa a trabalhar assim:
+É uma pasta de arquivos simples. Ela entra no seu projeto, um novo ou um que você já tem, e a IA de programar que você já usa (Codex,
+Claude Code, Gemini) passa a trabalhar assim:
 
 - ela divide o trabalho em partes e faz a maior parte sozinha;
 - quem não fez a parte confere;
@@ -22,21 +22,25 @@ Sem conta e sem servidor. As ferramentas usam o Python e nada mais.
 
 Você precisa de um programa de IA que trabalhe dentro de uma pasta (o Codex, o Claude Code ou o Gemini, por exemplo) e do Python 3.10 ou mais novo.
 
-**O jeito mais curto.** Crie uma pasta vazia, abra o seu programa de IA nela e cole:
+O caminho é o mesmo para um projeto novo e para um que já existe.
 
-```
-Baixe https://github.com/brunogolfette/human-at-the-gate (git clone ou o zip) numa pasta temporária, fora desta. Copie para esta pasta só o que está dentro da pasta kit/ dele, com os arquivos ocultos. Depois leia o AGENTS.md daqui e comece.
-```
+1. Abra o seu programa de IA na pasta do seu projeto, e não numa acima dela. Para um projeto novo, crie uma pasta vazia.
+2. Cole:
 
-**À mão,** se a sua IA não puder baixar:
+   ```
+   Baixe https://github.com/brunogolfette/human-at-the-gate (git clone ou o zip) numa pasta fora desta. Antes de abrir qualquer coisa aqui, leia o INSTALL.md, que está dentro da pasta kit/ dele. Depois ponha o kit neste projeto. Me mostre antes o que vai mudar, e espere o meu sim.
+   ```
 
-1. Crie uma pasta vazia para o seu projeto e copie para ela tudo o que está dentro de [`kit/`](kit/).
-2. Abra o seu programa de IA nessa pasta, e não numa acima dela, para ele mexer só neste projeto.
-3. Escreva: **"Leia o AGENTS.md e comece."**
+   Se a sua IA não puder baixar, baixe você o zip, abra em qualquer lugar fora do projeto e diga à IA onde ele está.
+3. Depois do seu sim, abra uma conversa nova na mesma pasta e escreva: **"Leia o AGENTS.md e comece."**
+
+O que muda no seu projeto: uma pasta nova, `hatg/`, e algumas linhas no fim do `AGENTS.md` (e do `CLAUDE.md`, se você tiver um). Nada mais seu é tocado. A
+instalação confere isso, roda os testes do seu projeto antes e depois se você disser como, e um comando tira o kit de novo. O que você decide na
+conversa fica registrado nas suas palavras, e fora do git, a menos que você diga sim.
 
 A IA faz uma pergunta: o que você quer ter no fim? Conte como contaria a um amigo, mesmo que esteja meio confuso. Ela diz o que
 entendeu, divide em partes pequenas e, antes de construir, mostra uma página para você aprovar. Daí em diante você responde no
-chat e acompanha tudo numa página só, a `gate.html`, que abre no navegador sem internet e se atualiza sozinha. O
+chat e acompanha tudo numa página só, a `hatg/gate.html`, que abre no navegador sem internet e se atualiza sozinha. O
 [guia](pt-BR/guide.md) vai passo a passo, com dois exemplos: um aplicativo pequeno e uma pilha de burocracia.
 
 O kit guarda tudo na sua pasta, mas o que a IA lê vai para a empresa dona daquela IA. Deixe de fora o que o trabalho não
@@ -44,17 +48,18 @@ precisa. E deixe ligadas as perguntas do seu programa de IA antes de cada comand
 [não impede a IA de rodar um comando](pt-BR/guide.md#o-que-o-portão-não-faz), nem de escrever uma resposta que você não deu. O que ele
 faz é mostrar cada resposta registrada como sua (os primeiros 300 caracteres).
 
-Estes passos são para um projeto novo. Numa pasta que já tem projeto, pergunte antes à sua IA o que o kit iria substituir (ele traz o
-próprio `README.md`, `AGENTS.md` e `.gitignore`). Ainda não há um caminho feito para esse caso: a única instalação que conhecemos levou quase 5 horas.
+Pôr o kit num projeto que já existe é novidade desta versão. A única instalação que conhecemos foi feita à mão, com a 0.9.1, e levou quase 5 horas. Nós testamos o
+caminho novo em três projetos inventados, no Linux, e ninguém mediu o tempo de uma pessoa. Trabalhe numa cópia ou num ramo.
 
 ## O que sabemos até agora
 
 | | |
 |---|---|
 | Corridas registradas, kits 0.1 a 0.7 | 15, com 82 chamadas ao portão (mediana de 5 por corrida) |
-| Esta versão, a 0.9.3 | nova, e nenhuma pessoa usou ainda. Conserta três coisas que uma pessoa achou ao instalar a 0.9.1 num projeto que já existia, e tem só os testes do próprio kit: nenhuma corrida foi feita com ela ([o que mudou, em inglês](kit/CHANGES.md)) |
-| A versão anterior, a 0.9.2 | nenhuma pessoa usou. Passou por três corridas simuladas, cada uma com um modelo Claude diferente no trabalho e outra IA no papel da pessoa: duas entregaram, a do modelo menor não ([os detalhes, em inglês](runs/README.md#kit-092-on-24-december-three-simulated-runs)). Um teste de fora achou quatro coisas na 0.9.1: a 0.9.2 conserta três e põe a quarta à vista, uma resposta inventada pela IA |
-| Antes dela, a 0.9.1 | IAs no papel da pessoa: 6 projetos começados, e um script pequeno levado até o fim. Duas IAs que não a escreveram revisaram, e nós consertamos o que elas acharam. Nenhuma pessoa levou um projeto até o fim com ela ([os detalhes, em inglês](runs/README.md#kit-091-on-20-december)) |
+| Esta versão, a 0.10 | nova, e nenhuma pessoa usou ainda. Tem um caminho para um projeto que já existe, e só os testes do próprio kit: nenhuma corrida foi feita com ela, e ela não foi posta num projeto de verdade ([o que mudou, em inglês](kit/CHANGES.md)) |
+| A versão anterior, a 0.9.3 | nenhuma pessoa usou. Conserta três coisas que uma pessoa achou ao instalar a 0.9.1 num projeto que já existia |
+| Antes dela, a 0.9.2 | nenhuma pessoa usou. Passou por três corridas simuladas, cada uma com um modelo Claude diferente no trabalho e outra IA no papel da pessoa: duas entregaram, a do modelo menor não ([os detalhes, em inglês](runs/README.md#kit-092-on-24-december-three-simulated-runs)). Um teste de fora achou quatro coisas na 0.9.1: a 0.9.2 conserta três e põe a quarta à vista, uma resposta inventada pela IA |
+| E a 0.9.1 | IAs no papel da pessoa: 6 projetos começados, e um script pequeno levado até o fim. Duas IAs que não a escreveram revisaram, e nós consertamos o que elas acharam. Nenhuma pessoa levou um projeto até o fim com ela ([os detalhes, em inglês](runs/README.md#kit-091-on-20-december)) |
 | Corridas com a 0.9 | 2, o mesmo aplicativo pequeno com duas IAs. No Gemini foi do começo ao fim, e o autor aceitou. No Codex a página foi entregue e uma parte ficou de fora, depois de três tentativas que falharam: a IA parou e perguntou |
 | Para onde foi o relógio nessas duas | 217 de 272 minutos, e 181 de 281, esperando uma resposta |
 | Minutos de atenção de uma pessoa | não medido |
@@ -69,7 +74,7 @@ mudamos. Em [`runs/`](runs/README.md) está a tabela, corrida por corrida (em in
 
 | Pasta ou arquivo | O que tem |
 |---|---|
-| [`kit/`](kit/) | o kit, versão 0.9.3: a pasta que você copia (em inglês; a IA fala a sua língua) |
+| [`kit/`](kit/) | o kit, versão 0.10 (em inglês; a IA fala a sua língua). O `INSTALL.md` é a porta de entrada |
 | [`pt-BR/guide.md`](pt-BR/guide.md) | como usar, passo a passo |
 | [`pt-BR/article.md`](pt-BR/article.md) | o que é o portão, de quem são as ideias, o que há de novo e o que deu errado |
 | [`SOURCES.md`](SOURCES.md) | de onde vem cada número e quanto de cada fonte foi lido |

@@ -1,10 +1,10 @@
 # The first message
 
-<!-- It goes in one call (python tools/call.py --type decision --class A --ref OPENING.md ...). Before that: copy this file to
-the project folder as OPENING.md; put the text in the person's language (for Brazilian Portuguese, start from
+<!-- It goes in one call (python hatg/kit/tools/call.py --type decision --class A --ref OPENING.md ...). Before that: copy this file to
+hatg/OPENING.md; put the text in the person's language (for Brazilian Portuguese, start from
 FIRST_MESSAGE.pt-BR.md); change HH:MM to the time you stop today (three hours from now is a good start; the opening check
-fails with the blank left in). Send it as it is, with its bold and its list, and nothing before or after. If the data/ folder
-has files, add one line above the question: "I saw your notes in the data folder and will read them too." If the person
+fails with the blank left in). Send it as it is, with its bold and its list, and nothing before or after. If the folder hatg/data/
+has files (not a data/ of the project), add one line above the question: "I saw your notes in the data folder and will read them too." If the person
 already said what they want in the message that opened the session, do not ask it again: put what you understood in the place
 of the question. The second message is in SECOND_MESSAGE.md.
 

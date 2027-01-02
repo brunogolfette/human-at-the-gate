@@ -81,7 +81,7 @@ normal                         empty                          uncertain
 
 ## The verifier before the code
 
-`python epics/NNN-slug/verify.py` at commit `<hash>`: exited **1**, `<last line>`. (The architect fills this in before
+`python hatg/epics/NNN-slug/verify.py` at commit `<hash>`: exited **1**, `<last line>`. (The architect fills this in before
 handing over. A check that never fails proves nothing.)
 
 ## Privacy and safety

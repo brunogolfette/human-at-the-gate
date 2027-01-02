@@ -12,7 +12,7 @@
 <one limited task, in one or two sentences, with the initiative (INI-NN) and the forecast of the stage_start>
 
 ## Read
-<the person's rules in force, copied from `python tools/events.py resume`, or "no rule yet"; then the files to read, and nothing else>
+<the person's rules in force, copied from `python hatg/kit/tools/events.py resume`, or "no rule yet"; then the files to read, and nothing else>
 
 ## Done when
 <the end anyone can see: a verifier that exits 0, a file written, a decision recorded>

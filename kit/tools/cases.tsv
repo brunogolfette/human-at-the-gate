@@ -1,5 +1,5 @@
 id	criterion	check	expected
-K01	1 in English	FILE AGENTS.md	exists=yes; contains=kit 0.9; contains=Talk to the person in the person's language.
+K01	1 in English	FILE AGENTS.md	exists=yes; contains=kit 0.10; contains=Talk to the person in the person's language.
 K02	1 in English	FILE roles/coordination.md	exists=yes
 K03	1 in English	FILE papeis/coordenacao.md	exists=no
 K04	1 in English	FILE tools/events.py	exists=yes; contains="coordination"
@@ -34,4 +34,17 @@ K32	0.9.3 the opening ends at the first yes that opened an initiative	RUN python
 K33	0.9.3 the notes say that an answered call is open	RUN python tools/run_tests.py TestTheNotesAndTheRecord	exit=0; stdout_contains=passed
 K34	0.9.3 a kit changed for a project still passes its tests	RUN python tools/run_tests.py TestAKitThatWasChanged	exit=0; stdout_contains=passed
 K35	0.9.3 in the folder of the kit, the kit is as it came out: if you changed a word or added a language, copy tools/page/words.json to tools/tests/words.json; if you added a file, put it in the list of tools/package.py	RUN python tools/run_tests.py TestAsReleased	exit=0; stdout_not_contains=changed here
-K36	0.9.3 the README is the one of the kit	FILE README.md	contains=# Human at the Gate · kit 0.9.3
+K36	0.10 the README is the one of the kit	FILE README.md	contains=# Human at the Gate · kit 0.10
+K37	0.10 two folders: the records and the project	RUN python tools/run_tests.py TestTwoFolders	exit=0; stdout_contains=passed; stdout_not_contains=changed here
+K38	0.10 install: shows, waits, and writes only what it said	RUN python tools/run_tests.py TestInstall TestStops TestProofs	exit=0; stdout_contains=passed
+K39	0.10 a failure in the middle leaves the project as it was	RUN python tools/run_tests.py TestAFailureInTheMiddle	exit=0; stdout_contains=passed
+K40	0.10 the list of the version and the update	RUN python tools/run_tests.py TestTheListOfTheVersion TestUpdate	exit=0; stdout_contains=passed
+K41	0.10 undo	RUN python tools/run_tests.py TestUndo	exit=0; stdout_contains=passed
+K42	0.10 the conversation stays out of git, unless the person says yes	RUN python tools/run_tests.py TestTheConversationAndGit	exit=0; stdout_contains=passed
+K43	0.10 the folder of the person	RUN python tools/run_tests.py TestLocal	exit=0; stdout_contains=passed
+K44	0.10 no file loosens a gate	RUN python tools/run_tests.py TestNoFileLoosensAGate	exit=0; stdout_contains=passed
+K45	0.10 a project of 0.9.x goes on, and keeps its format	RUN python tools/run_tests.py TestTheOldFormat	exit=0; stdout_contains=passed
+K46	0.10 all the tests except the ones of K34, with the kit in the folder of the project (0.9.x)	RUN python tools/run_tests.py --format root --without TestAKitThatWasChanged	exit=0; stdout_contains=passed
+K47	0.10 nothing to read is bigger than an AI takes	RUN python tools/run_tests.py TestTheSizeOfTheInstructions	exit=0; stdout_contains=passed
+K48	0.10 three projects, from the installation to the undo	RUN python tools/run_tests.py TestThreeProjects	exit=0; stdout_contains=passed
+K49	0.10 on Windows, Mac and Linux: UTF-8 in and out, and commands that can be pasted	RUN python tools/run_tests.py TestOnEverySystem	exit=0; stdout_contains=passed

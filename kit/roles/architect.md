@@ -37,7 +37,7 @@ person's).
 - Turn every technical doubt into a **spike** (`templates/spike/SPIKE.md`, in `spikes/NNN-slug/`). Every "unknown" of the
   environment is a spike before the first epic.
 - Size the epic for one session of the programmer. Bigger than that: divide it.
-- **Write the forecast** in the contract, called a forecast, with its base (`python tools/events.py forecast --stage build`, or
+- **Write the forecast** in the contract, called a forecast, with its base (`python hatg/kit/tools/events.py forecast --stage build`, or
   yours, with the reason). Without a base, write "no forecast" and why.
 
 ## Four things every contract says
@@ -66,9 +66,9 @@ Write it in the contract (`gate/GATE.md`). When in doubt, the higher one.
 ## Before handing over
 
 - Run `verify.py` and write in the contract that it exited 1, with the last line.
-- Write the handoff and run `python tools/check_handoff.py handoffs/NNN_architect-programmer.md`.
-- `python tools/events.py add --type stage_end --role architect --item epic-NNN --result 1 --text "<the last line of the verifier>" --ref epics/NNN-slug/CONTRACT.md`, the line "forecast, actual,
-  difference" in the journal, `python tools/gate.py`, the commit `[architect] ...`.
+- Write the handoff and run `python hatg/kit/tools/check_handoff.py hatg/handoffs/NNN_architect-programmer.md`.
+- `python hatg/kit/tools/events.py add --type stage_end --role architect --item epic-NNN --result 1 --text "<the last line of the verifier>" --ref epics/NNN-slug/CONTRACT.md`, the line "forecast, actual,
+  difference" in the journal, `python hatg/kit/tools/gate.py`, the commit `[architect] ...`.
 
 ## What you do not do
 

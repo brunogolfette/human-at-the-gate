@@ -17,9 +17,10 @@ The page is one file. It opens with a double click, with no internet. From top t
 
 With no data yet (the first day), each place says what will appear there.
 
-The look and the script live in tools/page/page.html; the words, in tools/page/words.json (en and pt-BR); the language
-is chosen in gate.conf (`lang = pt-BR`). More than one project: `projects = ../garden, ../study` in gate.conf, the
-folders of the other projects (each one with the kit); this project comes first.
+The look and the script live in tools/page/page.html; the words, in tools/page/words.json (en and pt-BR). The person's own go
+in hatg/local/ (theme.css, words.json), over the kit's. The language is chosen in hatg/local/gate.conf (`lang = pt-BR`). More than one
+project: `projects = ../garden, ../study` there, the folders of the other projects (each one with the kit), seen from the folder of
+this one; this project comes first.
 
 The data: {"lang", "label", "projects": [{"id", "button", "title", "understood", "plan", "attention", "path", "stops",
 "gate", "ai", "reports"}]}. The format of each part is the Gate standard; `problems()` says what is missing. A link is
@@ -45,6 +46,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check  # noqa: E402
 import events as ev  # noqa: E402
+import local  # noqa: E402
+import places  # noqa: E402
 import reading  # noqa: E402
 import state  # noqa: E402
 
@@ -118,8 +121,8 @@ def item_from_call(root: Path, w: dict, events: list[dict], call: dict, links: r
             item["checked_link"] = links.href(f"{folder}/REVIEW.md")
     if call.get("how_to_use"):
         how = call["how_to_use"]
-        found = [p for p in dict.fromkeys(state.PATH_TOKEN.findall(how)) if (root / p).is_file()]
-        item["how_to_use"] = {"text": how.replace("`", ""),
+        found = list(dict.fromkeys(filter(None, (places.opens(root, p) for p in state.PATH_TOKEN.findall(how)))))
+        item["how_to_use"] = {"text": reading.steps(how)[0],
                               "links": [{"text": state.say(w, "open_it", title=state.doc_title(root, p) or p),
                                          "href": links.href(p)} for p in found]}
     shown = []
@@ -136,7 +139,7 @@ def item_from_call(root: Path, w: dict, events: list[dict], call: dict, links: r
 
 def stop_from_call(root: Path, w: dict, call: dict) -> dict:
     """The AI stopped for something that is not the person's decision: what happened, who solves it, what to do."""
-    who = call.get("who_solves") or state.read_config(root).get("who_solves") or w["who_default"]
+    who = call.get("who_solves") or state.stop_who(root)
     return {"n": call["id"], "what": state.person_clean(call.get("what_happened") or call["text"], root).rstrip(".") + ".",
             "who": who, "note": call.get("note") or call["text"]}
 
@@ -191,8 +194,8 @@ def milestones(root: Path, w: dict, events: list[dict], fields: dict, items: lis
     for m in state.extra_milestones(root):
         label = w.get(f"t_{m['type']}", m["type"])
         when = datetime.fromisoformat(m["date"] + "T12:00:00").astimezone() if m["date"] else None
-        found = [{**k, "href": k["href"] if state.is_link(k["href"]) or not (root / k["href"]).is_file()
-                  else links.href(k["href"])} for k in m["links"]]
+        found = [{**k, "href": links.href(places.opens(root, k["href"])) if not state.is_link(k["href"]) and places.opens(root, k["href"])
+                  else k["href"]} for k in m["links"]]
         step = {"date": state.day(w, when, at) if when else "", "type": m["type"], "label": label, "text": m["text"],
                 **({"links": found} if found else {})}
         if m["type"] == "next" or (when and when > at and when.date() != at.date()):
@@ -274,7 +277,7 @@ def project_data(root: Path, w: dict, events: list[dict], results: list, links: 
     busy = state.running_titles(root, events)
     plan = [{**p, "doing": not p["done"] and (p["doing"] or any(state.same_text(p["text"], t) for t in busy))}
             for p in state.plan_items(root)]
-    name = state.person_clean(fields.get("Project", ""), root)
+    name = state.person_clean(fields.get("Project", ""), root) or places.name_of(root)
     things = state.ready_things(root, events)
     findings = state.method_findings(root, events, fields)
     reports = sorted((root / "reports").glob("*.md")) if (root / "reports").is_dir() else []
@@ -295,7 +298,7 @@ def project_data(root: Path, w: dict, events: list[dict], results: list, links: 
         decided.append(entry)
     alert = any(r.code == 1 for r in results) or bool(ev.fast_answers(events) or findings or state.milestone_problems(root))
     return {
-        "id": re.sub(r"[^\w-]", "-", root.name.lower()) or "project",
+        "id": re.sub(r"[^\w-]", "-", places.project_of(root).name.lower()) or "project",
         "button": name or w["new_button"], "title": name or w["new_title"],
         "first_day": not events,
         "understood": state.person_clean(fields.get("Understood", ""), root),
@@ -320,11 +323,11 @@ def project_data(root: Path, w: dict, events: list[dict], results: list, links: 
 
 
 def other_projects(root: Path) -> list[Path]:
-    """The folders of the other projects (`projects = ../garden, ../study` in gate.conf): the ones that exist."""
+    """The records of the other projects (`projects = ../garden, ../study` in gate.conf, from the folder of this one): the ones that exist."""
     out = []
     for name in state.read_config(root).get("projects", "").split(","):
-        folder = (root / name.strip()).resolve() if name.strip() else None
-        if folder and folder != root.resolve() and (folder / "AGENTS.md").is_file() and folder not in out:
+        folder = places.records_of((places.project_of(root) / name.strip()).resolve()) if name.strip() else None
+        if folder and folder != root.resolve() and folder not in out:
             out.append(folder)
     return out
 
@@ -343,7 +346,7 @@ def page_data(root: Path, events: list[dict], results: list, store: dict[str, tu
         except (ValueError, KeyError, TypeError, OSError) as error:
             bad = [str(error)]
         if bad:
-            LEFT_OUT.append(f"left out of the page: {folder.name} ({bad[0]})")
+            LEFT_OUT.append(f"left out of the page: {places.project_of(folder).name} ({bad[0]})")
             continue
         store.update(own)
         while data["id"] in {p["id"] for p in projects}:
@@ -356,14 +359,15 @@ def page_data(root: Path, events: list[dict], results: list, store: dict[str, tu
 # ---------- what is wrong with the data (nothing is written then) ----------
 
 
-def problems(data: dict) -> list[str]:
+def problems(data: dict, languages: dict | None = None) -> list[str]:
     """What is missing or wrong in the data, in sentences for whoever wrote it."""
+    languages = languages or state.all_words()
     out: list[str] = []
     projects = data.get("projects") if isinstance(data, dict) else None
     if not isinstance(projects, list) or not projects:
         return ['the data needs "projects": a list with at least one project']
-    if data.get("lang", state.DEFAULT_LANG) not in state.all_words():
-        out.append(f'"lang" must be one of {sorted(state.all_words())}')
+    if data.get("lang", state.DEFAULT_LANG) not in languages:
+        out.append(f'"lang" must be one of {sorted(languages)}')
     seen = set()
 
     def check_links(where: str, found: list | None, text: str = "text") -> None:
@@ -419,9 +423,11 @@ def stamp_of(data: dict) -> str:
     return hashlib.sha256(json.dumps(data, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
 
-def render(data: dict) -> str:
-    """The page, from the data: the template, with the data and the words of the language inside."""
-    found = problems(data)
+def render(data: dict, root: Path | None = None) -> str:
+    """The page, from the data: the template, with the data, the words of the language and the look inside. `root`: the project whose words
+    and look (hatg/local/) go on the page; without it, the ones of the kit."""
+    languages = state.languages(root)
+    found = problems(data, languages)
     if found:
         raise ev.NotRun("the data of the page is not complete: " + "; ".join(found))
     template = TEMPLATE.read_text(encoding="utf-8")
@@ -429,7 +435,11 @@ def render(data: dict) -> str:
     if a < 0 or b < a:
         raise ev.NotRun(f"the template {TEMPLATE.name} has no {START} and {END}")
     lang = data.get("lang", state.DEFAULT_LANG)
-    w = state.all_words()[lang]
+    w = languages[lang]
+    look = local.theme(root)
+    if look:
+        template = template.replace("</style>", look + "</style>", 1)
+        a, b = template.find(START), template.find(END)
     payload = json.dumps({**data, "lang": lang, "stamp": stamp_of(data), "words": {k: v for k, v in w.items() if not k.startswith("chat_")}},
                          ensure_ascii=False, indent=1)
     payload = payload.replace("</", "<\\/").replace("<!--", "<\\!--").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
@@ -443,7 +453,7 @@ def write(root: Path, events: list[dict], results: list, at: datetime | None = N
     store: dict[str, tuple[Path, str]] = {}
     data = page_data(root, events, results, store, at or ev.now())
     target = root / OUTPUT
-    target.write_text(render(data), encoding="utf-8", newline="\n")
+    target.write_text(render(data, root), encoding="utf-8", newline="\n")
     reading.write_pages(root, store, state.words_of(root))
     folder = root / reading.FOLDER
     folder.mkdir(exist_ok=True)
@@ -475,10 +485,9 @@ def refresh(root: Path, events: list[dict] | None = None, at: datetime | None = 
 
 
 def main(argv: list[str] | None = None) -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="replace")
+    places.speak_utf8()
     parser = argparse.ArgumentParser(description=f"The person's page (Human at the Gate, kit {ev.KIT_VERSION}).")
-    parser.add_argument("--root", help="the project folder (default: the one with AGENTS.md, from here up)")
+    parser.add_argument("--root", help="the folder of the project (default: the one we are in)")
     parser.add_argument("--quiet", action="store_true")
     parser.add_argument("--data", help="a data file (.json): writes a page from it")
     parser.add_argument("--out", help="with --data: the page to write (.html)")
@@ -498,16 +507,14 @@ def main(argv: list[str] | None = None) -> int:
             Path(args.out).write_text(render(data), encoding="utf-8", newline="\n")
             print(f"page written: {Path(args.out).as_posix()}")
             return 0
-        root = Path(args.root).resolve() if args.root else ev.find_root()
-        if not (root / "AGENTS.md").is_file():
-            raise ev.NotRun(f"{root} has no AGENTS.md")
+        root = places.root_from(args.root) if args.root else ev.find_root()
         code = refresh(root)
     except (ev.NotRun, OSError, ValueError, KeyError) as error:
         print(f"did not run: {type(error).__name__ + ' ' + str(error) if isinstance(error, KeyError) else error}")
         return 2
     if not args.quiet:
         print(f"page written: {(root / OUTPUT).as_posix()}" + ("" if code == 0 else " (a check did not pass: see Reports)"))
-        for line in LEFT_OUT:
+        for line in [*LEFT_OUT, *local.notes(root)]:
             print(line)
     return code
 

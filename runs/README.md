@@ -111,7 +111,8 @@ One person installed 0.9.1 in a big project that already existed, in almost 5 ho
 installation and not a line in the table above. It found three things: the second question of a project under way was counted as a mistake
 of the opening; the notes for the AI said that a question was open after it had been answered, and no tool noticed; and changing the kit broke the
 kit's own tests. We confirmed the three in the code, and they were in 0.9.2 too. Version 0.9.3 fixes them ([`kit/CHANGES.md`](../kit/CHANGES.md)).
-No run has been made with 0.9.3.
+No run has been made with 0.9.3, nor with 0.10, which has a path for a project that already exists. The 0.10 was taken from the installation to the undo in three invented
+projects, by its own tests: that is not a run.
 
 ## Yours
 

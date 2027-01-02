@@ -27,7 +27,7 @@ What is done with what it approved: merging, publishing and accepting the answer
 ## What you do
 
 1. Coordination already recorded the `stage_start` (`--stage review --item epic-NNN` or `spike-NNN`).
-2. Read `AGENTS.md`, the contract (or `SPIKE.md`), `cases.tsv`, the `JOURNAL.md` of the epic and the whole difference against
+2. Read `hatg/kit/AGENTS.md`, `hatg/kit/gate/CYCLE.md`, the rules of the project (its own `AGENTS.md` and `CLAUDE.md`), the contract (or `SPIKE.md`), `cases.tsv`, the `JOURNAL.md` of the epic and the whole difference against
    main.
 3. Run `verify.py` and the project's checks yourself. Do not trust the numbers in the journal.
 4. For each criterion: is there a proof? Does it really prove it? Is there a negative case? **Think of the shortcut:** which
@@ -52,7 +52,7 @@ What is done with what it approved: merging, publishing and accepting the answer
 
 - **APPROVED** or **CHANGES**. No criterion marked FAILS or NO PROOF goes through.
 - Write the commit you reviewed. If something enters the branch after it, look at that difference too before it goes on.
-- `python tools/events.py add --type stage_end --role reviewer --item epic-NNN --result approved --ref <folder>/REVIEW.md --text "<the verdict, in one sentence>"` (or `--result changes`).
+- `python hatg/kit/tools/events.py add --type stage_end --role reviewer --item epic-NNN --result approved --ref <folder>/REVIEW.md --text "<the verdict, in one sentence>"` (or `--result changes`).
 - CHANGES: record `--type rework --to programmer` (or `--to architect`, if the problem is in the contract), with the reason.
 - APPROVED, in an epic or a spike: the handoff goes to coordination, which calls the person. **You do not record the `spike`
   event**: it is coordination's, after the person's decision.
@@ -63,4 +63,4 @@ What is done with what it approved: merging, publishing and accepting the answer
 - Approve with a criterion marked FAILS or NO PROOF.
 
 <!-- only for the AI -->
-When you finish: the line "forecast, actual, difference" in the journal, `python tools/gate.py`, the commit `[reviewer] ...`.
+When you finish: the line "forecast, actual, difference" in the journal, `python hatg/kit/tools/gate.py`, the commit `[reviewer] ...`.

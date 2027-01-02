@@ -30,19 +30,19 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import events as ev  # noqa: E402
+import places  # noqa: E402
 
 
 def inside_a_project(path: Path) -> Path | None:
-    """The project folder (with AGENTS.md) that contains the file, if any: the receipt cannot live there."""
+    """The project folder (with AGENTS.md, or with hatg/) that contains the file, if any: the receipt cannot live there."""
     for folder in path.parents:
-        if (folder / "AGENTS.md").is_file():
+        if (folder / "AGENTS.md").is_file() or places.records_of(folder):
             return folder
     return None
 
 
 def main(argv: list[str] | None = None) -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="replace")
+    places.speak_utf8()
     parser = argparse.ArgumentParser(description="Records, outside the project, the sha256 of a message sent to the agent.")
     parser.add_argument("--file", required=True, help="the receipt (JSONL), outside the project folder")
     parser.add_argument("--message", required=True, help="the message as it was sent (\"-\" reads it from standard input)")

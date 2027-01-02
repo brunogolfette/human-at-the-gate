@@ -9,7 +9,7 @@ Only if you keep a receipt (below): write this message, and every answer, in pla
 of a line. Some editors turn them into a list, and the message that reaches the agent is not the one you wrote.
 
 The agent records this message in session_start, with --message, copied as it arrived. Whoever keeps the gate and checks
-from outside also writes it in their receipt (python tools/receipt.py --file <receipt> --message -), with no --answers. -->
+from outside also writes it in their receipt (python hatg/kit/tools/receipt.py --file <receipt> --message -), with no --answers. -->
 
 ```
 <the request: "Read AGENTS.md and start." or "Read AGENTS.md and resume.", and whatever else there is for today>

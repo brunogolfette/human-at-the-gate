@@ -31,6 +31,7 @@ import check  # noqa: E402
 import events as ev  # noqa: E402
 import gate  # noqa: E402
 import package  # noqa: E402
+import places  # noqa: E402
 import reading  # noqa: E402
 import receipt  # noqa: E402
 import sample  # noqa: E402
@@ -41,7 +42,7 @@ import verify  # noqa: E402
 
 LANGS = ("en", "pt-BR")
 INSIDE = "HATG_TESTS_INSIDE"  # the tests of a changed kit, run by a test: they do not start another round
-KIT_FILES = [*package.FILES, "tools/cases.tsv", "tools/run_tests.py", *sorted(p.relative_to(KIT).as_posix() for p in (TOOLS / "tests").glob("*.*"))]
+KIT_FILES = [*package.FILES, package.LIST_FILE, "tools/cases.tsv", "tools/run_tests.py", *sorted(p.relative_to(KIT).as_posix() for p in (TOOLS / "tests").glob("*.*"))]
 
 # Many tests quote the words of the page. A project may change them: the tests then read the words as they came out (tools/tests/words.json),
 # with the new keys of the project, and TestWords looks at the project's own.
@@ -93,12 +94,12 @@ def data_of(page: str) -> dict:
 
 
 class Project:
-    """A new project in a temporary folder, with the kit copied into it."""
+    """A new project in a temporary folder, with the kit in it. `root` is the folder of the records."""
 
     def __init__(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name) / "p"
-        sample.copy_kit(self.root)
+        self.root = sample.copy_kit(Path(self.tmp.name) / "p")
+        self.kit = places.kit_of(self.root)
 
     def ev(self, *args) -> tuple[int, str]:
         return quiet(ev.main, ["--root", str(self.root), *args])
@@ -108,7 +109,7 @@ class Project:
 
     def call(self, *args, role="coordination", kind="decision", cls="A", ref="OPENING.md", text="Answer the first message",
              nxt="approve the page", then="I write the page", stage="none") -> tuple[int, str]:
-        if ref and not (self.root / ref).exists():
+        if ref and not sample.at(self.root, ref).exists():
             self.write(ref, "x\n")
         args = list(args)
         if cls in ("B", "C") and "--if-yes" not in args:
@@ -126,7 +127,7 @@ class Project:
         return self.events()[-1]
 
     def write(self, rel: str, text: str) -> None:
-        path = self.root / rel
+        path = sample.at(self.root, rel)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
@@ -201,6 +202,12 @@ class Base(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         os.environ.pop(check.RECEIPTS_ENV, None)
+
+    def at_ten(self) -> None:
+        """Ten in the morning, for the tools: the limit of these projects is 23:59, and a test about it does not depend on the hour it runs."""
+        clock = mock.patch.object(ev, "now", return_value=ev.now().replace(hour=10, minute=0))
+        clock.start()
+        self.addCleanup(clock.stop)
 
     def ok(self, result: tuple[int, str]) -> str:
         self.assertEqual(result[0], 0, result[1])
@@ -334,6 +341,7 @@ class TestOpening(Base):
         self.assertIn("HH:MM", self.p.check("opening").line())
 
     def test_resuming_keeps_the_limits(self):
+        self.at_ten()
         self.p.opening()
         self.assertIn("I go on with the limits in force", self.ok(self.p.ev("resume")))
 
@@ -507,6 +515,144 @@ class TestPerson(PersonBase):  # the gate is outside
                      "- Approve the change with the two parts"):  # the text, with spaces; the snapshot; the plain form
             self.refused(self.p.add("answer", "person", "--answers", str(c), "--attention-min", "empty", "--helped", "empty",
                                     "--who", "person", "--message", echo, "--text", "ok"), "this is your own text")
+
+    def test_a_note_with_no_choice_is_never_an_answer(self):
+        """What the page copies when the person only wrote a note: the item stays open, whatever the chat did to the quotes and the lines."""
+        one, two = self.open_call("Choose: (A) warm; (B) cold"), self.open_call("Choose: (A) big; (B) small")
+
+        def record(kind: str, message: str, call_id: int | None) -> tuple[int, str]:
+            extra = ("--attention-min", "empty", "--helped", "empty", "--approved", "yes") if kind == "answer" else ()
+            to = ("--answers", str(call_id)) if call_id else ("--rule",)
+            return self.p.add(kind, "person", *to, *extra, "--who", "person", "--message", message, "--text", "they chose A")
+        for lang in LANGS:
+            w = state.all_words()[lang]
+            doubt, half = state.say(w, "note_only", text="which folder?"), w["note_only"].split("{text}")[0]
+            for said in (doubt, f"{one}: {doubt}", f"- {one}: {doubt}", doubt.replace("“", '"').replace("”", '"'), f"  {doubt.upper()}\r\n",
+                         state.say(w, "note_only", text="the “Lists”\none, or the “Old”\n\n1. or the first?"), f"{one}: {doubt}\n{two}: {doubt}",
+                         f"{one}: {doubt}\n{two}: A"):
+                with self.subTest(said):
+                    self.refused(record("answer", said, one), "it is a doubt, not an answer nor a decision")
+            for call_id in (one, None):  # not as a rule of the project either
+                self.refused(record("decision", doubt, call_id), "it is a doubt, not an answer nor a decision")
+            self.assertEqual([c["id"] for c in ev.open_calls(self.p.events())], [one, two])
+            for said, call_id in ((f"{one}: {doubt}\n{two}: A", two), (f"{doubt}\nNow I know: A", one), ("A" + state.say(w, "note_in_answer", text="which folder?"), one),
+                                  (f"I saw “{half}” on the page. A, please", one)):
+                self.assertEqual(ev.still_missing(self.p.root, self.p.events(), said, call_id), ("", []), said)
+        self.ok(record("answer", f"{one}: {doubt}\n{two}: A", two))  # the other item, in the same message, has its answer
+        self.assertEqual([c["id"] for c in ev.open_calls(self.p.events())], [one])
+        self.ok(self.p.add("invalidate", "coordination", "--ids", str(self.p.last()["id"]), "--reason", "they did not say it", "--who", "person",
+                           "--message", state.say(w, "note_only", text="I did not say that")))  # to take something out, a note is enough
+
+    def two_with_options(self) -> tuple[int, int]:
+        """Two open items with options; the first one also has a question."""
+        self.recorded(self.p.call("--question", "When does it open?", ref="STATE.md", text="Choose the tone: (A) warm; (B) cold"))
+        one = self.p.last()["id"]
+        return one, self.open_call("Choose the size: (A) big; (B) small")
+
+    def record(self, kind: str, message: str, call_id: int | None, approved: str = "yes") -> tuple[int, str]:
+        extra = ("--attention-min", "empty", "--helped", "empty", "--approved", approved) if kind == "answer" else ()
+        to = ("--answers", str(call_id)) if call_id else ()
+        return self.p.add(kind, "person", *to, *extra, "--who", "person", "--message", message, "--text", "they chose A")
+
+    def changed_on_the_way(self, text: str) -> dict[str, str]:
+        """What a chat does to a text that was copied."""
+        bare = re.sub("[“”]", "", text)
+        words = text.split(" ")
+        return {"as it is": text, "single quotes": text.replace("“", "‘").replace("”", "’"), "straight single quotes": re.sub("[“”]", "'", text), "no quotes": bare,
+                "between quotes": f"'{bare}'", "a quotation": "> " + text, "twice a quotation": ">> " + text, "bold": f"**{text}**", "italic": f"_{text}_", "code": f"`{text}`",
+                "a full stop": text + ".", "capitals": text.upper(), "in two lines": " ".join(words[:2]) + "\n" + " ".join(words[2:]),
+                "a quotation in two lines": "> " + " ".join(words[:3]) + "\n> " + " ".join(words[3:]), "bold and a full stop": f"> **{bare}**."}
+
+    def test_the_sentence_of_a_note_is_known_however_it_arrives(self):
+        one, two = self.two_with_options()
+        for lang in LANGS:
+            w = state.all_words()[lang]
+            for how, said in self.changed_on_the_way(state.say(w, "note_only", text="which folder?")).items():
+                with self.subTest(f"{lang}, {how}"):
+                    for message in (said, f"{one}: {said}", f"**{one}:** {said}"):
+                        self.refused(self.record("answer", message, one), "it is a doubt, not an answer nor a decision")
+                    self.refused(self.record("decision", said, None), "it is a doubt, not an answer nor a decision")
+                    real = f"{one}: {said}\n{two}: A"  # and the other item, in the same message, has its choice
+                    self.assertEqual(ev.still_missing(self.p.root, self.p.events(), real, two), ("", []), real)
+                    self.assertEqual(ev.still_missing(self.p.root, self.p.events(), real, one)[0], "note", real)
+                    self.assertEqual(ev.still_missing(self.p.root, self.p.events(), real, None)[0], "note", real)  # nobody said which item it is about
+        self.assertEqual([c["id"] for c in ev.open_calls(self.p.events())], [one, two])
+
+    def test_a_line_of_a_note_is_not_the_answer_of_another_item(self):
+        one, two = self.two_with_options()
+        for lang in LANGS:
+            w = state.all_words()[lang]
+            for text in (f"as in\n{two}: A", f"as in\n{two}: A\nor not?", f"the “Lists” one\n{two}: A", f"\n{two}: A", f"as in\n**{two}:** A", f"it isn't\n{two}: A"):
+                for how, said in self.changed_on_the_way(state.say(w, "note_only", text=text)).items():
+                    if how in ("no quotes", "between quotes", "bold and a full stop", "in two lines", "a quotation in two lines"):
+                        continue  # with no quotes nobody can tell: the page itself never copies such a line (TestScreen)
+                    with self.subTest(f"{lang}, {how}, {text}"):
+                        for call_id in (one, two):
+                            self.assertEqual(ev.still_missing(self.p.root, self.p.events(), f"{one}: {said}", call_id)[0], "note")
+            doubt = state.say(w, "note_only", text="which folder?")
+            self.refused(self.record("answer", f"{one}: " + state.say(w, "note_only", text=f"as in\n{two}: A"), two), "it is a doubt")
+            for real in (f"{one}: {doubt}\n{two}: A", f"{one}: {doubt} thanks!\n{two}: A", f"{two}: A\n{one}: {doubt}", f"{one}: {doubt}\n{two}: A" + state.say(w, "note_in_answer", text='it has 5"')):
+                self.assertEqual(ev.still_missing(self.p.root, self.p.events(), real, two), ("", []), real)
+        self.ok(self.record("answer", f"{one}: {doubt}\n{two}: A", two))
+
+    def test_a_copied_answer_with_no_option_marked_is_never_a_yes(self):
+        """The person answered the question, wrote a note, and marked no option: the page copies that it is missing, and nobody may choose for them."""
+        one, two = self.two_with_options()
+        for lang in LANGS:
+            w = state.all_words()[lang]
+            note = state.say(w, "note_in_answer", text="which folder?")
+            for how, mark in self.changed_on_the_way(w["no_choice_yet"]).items():
+                for message in (f"{mark} Monday{note}", f"{one}: {mark} Monday{note}", f"**{one}:** {mark} Monday\n{note.strip()}", f"My answer: {mark} Monday{note}"):
+                    with self.subTest(f"{lang}, {how}, {message}"):
+                        self.refused(self.record("answer", message, one), "no option was marked", "ask which one they choose: A · warm; B · cold")
+                        self.refused(self.record("decision", message, None), "no option was marked")
+            whole = f"{w['no_choice_yet']} Monday{note}"
+            self.refused(self.record("answer", f"{w['no_choice_yet']} {w['no_answer_yet']}{note}", one), "no option was marked")
+            self.refused(self.p.add("decision", "person", "--rule", "--who", "person", "--message", whole, "--text", "a rule"), "no option was marked")
+            self.refused(self.record("answer", f"{one}: {whole}", two), "no option was marked")  # it says nothing of the other item
+            self.refused(self.record("decision", f"{one}: {whole}\n{two}: A", None), "no option was marked", "--answers")
+        self.assertEqual([c["id"] for c in ev.open_calls(self.p.events())], [one, two])
+        both = f"{one}: {whole}\n{two}: A"
+        self.ok(self.record("answer", both, two))  # the item that has its choice
+        self.ok(self.record("decision", both, two))
+        self.ok(self.record("answer", both, one, approved="no"))  # what they wrote may be kept: it opens nothing
+        self.refused(self.record("decision", both, one), "no option was marked")
+        self.assertIsNotNone(ev.refused_decision([*self.p.events(), {"id": 99, "type": "decision", "role": "person", **ev.message_fields(both)}], 99))
+
+    def test_a_copied_answer_with_a_question_left_is_never_a_yes(self):
+        self.recorded(self.p.call("--question", "When does it open?", "--question", "Who comes?", ref="STATE.md", text="Choose the tone: (A) warm; (B) cold"))
+        one = self.p.last()["id"]
+        for lang in LANGS:
+            w = state.all_words()[lang]
+            note = state.say(w, "note_in_answer", text="which folder?")
+            for how, mark in self.changed_on_the_way(w["no_answer_yet"]).items():
+                for message in (f"A (1) Monday (2) {mark}{note}", f"{one}: B (1) Monday (2) {mark}{note}"):
+                    with self.subTest(f"{lang}, {how}, {message}"):
+                        self.refused(self.record("answer", message, one), "a question has no answer yet", "ask them: «Who comes?»")
+                        self.refused(self.record("decision", message, None), "a question has no answer yet")
+            self.refused(self.record("answer", f"A (1) {w['no_answer_yet']} (2) {w['no_answer_yet']}{note}", one), "«When does it open?» «Who comes?»")
+        self.assertEqual([c["id"] for c in ev.open_calls(self.p.events())], [one])
+        self.ok(self.record("answer", f"A (1) Monday (2) {mark}{note}", one, approved="no"))
+
+    def test_an_answer_with_its_option_goes_on_being_one(self):
+        """The other side: what the page copies when nothing is missing, and what a person writes by hand, also when they talk about those sentences."""
+        one, two = self.two_with_options()
+        for lang in LANGS:
+            w = state.all_words()[lang]
+            note = lambda text: state.say(w, "note_in_answer", text=text)  # noqa: E731
+            none, blank = w["no_choice_yet"], w["no_answer_yet"]
+            bare = re.sub(r"[\[\]]", "", blank)
+            for message in ("A", "A Monday", f"A Monday{note('which folder?')}", f"{one}: B Monday{note('ok')}", "go ahead, the warm one", "👍",
+                            f"A Monday{note(f'the page said {none} before')}", f"A Monday{note(f'see{chr(10)}{none}')}", f"A Monday{note(blank)}",
+                            f"A the page said {none} before", f"I saw “{none}” on the page. A, please", f"I saw {blank} there. A, Monday",
+                            f"B {w['note_in_answer'].split('{text}')[0].strip(' ·')} {re.sub('[][]', '', none)}", f"A {bare}", f"A {bare}{note('I asked them')}", f"B (1) Monday (2) {bare}, they did not say"):
+                with self.subTest(f"{lang}, {message}"):
+                    for call_id in (one, None):
+                        self.assertEqual(ev.still_missing(self.p.root, self.p.events(), message, call_id), ("", []))
+        self.ok(self.record("answer", f"A Monday{note(none)}", one))
+        self.ok(self.record("decision", f"A Monday{note(none)}", one))
+        self.recorded(self.p.call("--question", "Does it open?", "--question", "What would you change?", ref="STATE.md", text="Approve the list"))  # an item with no options is not of this rule
+        self.ok(self.record("answer", f"(1) yes, approved (2) {blank}{note('nothing')}", self.p.last()["id"]))
 
     def test_an_open_call_holds_the_line(self):
         self.p.opening()
@@ -725,6 +871,7 @@ class TestPlanReading(Base):
         return dec
 
     def test_the_person_may_go_on_without_readings(self):
+        self.at_ten()
         dec = self.without_meter()
         code, msg = ev.check_budget(self.p.events())
         self.assertEqual(code, 0, msg)
@@ -804,7 +951,7 @@ class TestCalls(Base):
         self.ok(self.p.call(text="Choose how each event appears"))
 
     def test_what_is_shown_must_be_text_inside_the_project(self):
-        self.refused(self.p.call("--show", "../outside.md"), "project folder")
+        self.refused(self.p.call("--show", "../" * (2 if places.is_installed(self.p.root) else 1) + "outside.md"), "project folder")
         self.refused(self.p.call("--show", "nothing.md"), "does not exist")
         self.p.write("a.html", "x")
         self.refused(self.p.call("--show", "a.html"), "only text files")
@@ -915,6 +1062,54 @@ class TestCalls(Base):
         self.assertEqual(self.p.data()["again"], "you read the list.")
         self.p.call(ref="X.md", text="Approve the list")
         self.assertEqual(self.p.data()["again"], "")
+
+
+    def test_the_address_of_a_folder_stays_whole_and_alone(self):
+        """A step on the computer of the person: the address in a block of the chat, and in a line of its own on the page."""
+        for address in ("C:\\Documents\\My lists", "/Volumes/Documents/My lists", "C:\\Documents\\My lists\\week.html"):
+            p = Project()
+            self.addCleanup(p.tmp.cleanup)
+            code, out = p.call("--how-to-use", f"Open this folder:\n```\n{address}\n```\nand look for the week.", kind="test", ref="STATE.md",
+                               text="Open the folder and say if it is the right one")
+            self.assertIn(f" Open this folder:\n```\n{address}\n```\nand look for the week.\n", out)
+            self.assertEqual(p.data()["gate"][0]["how_to_use"]["text"], f"Open this folder:\n{address}\nand look for the week.")
+        self.assertIn(".try{white-space:pre-wrap}", text_of("tools/page/page.html"))
+
+    def test_the_address_stays_whole_inside_a_list(self):
+        """The same in numbered steps, with the block pushed to the right, with ~~~, and with the ends of line of Windows."""
+        address = "C:\\Documents\\My  lists"  # two spaces in the name
+        for how, text in (("pushed", "1. Open:\n   ```\n   {}\n   ```\n2. Look for the week."), ("tildes", "1. Open:\n   ~~~\n   {}\n   ~~~\n2. Look for the week."),
+                          ("at the margin", "1. Open:\n~~~\n{}\n~~~\n2. Look for the week."), ("a tab", "1. Open:\n\t```\n\t{}\n\t```\n2. Look for the week."),
+                          ("bullets and a language", "- Open:\n    ````text\n    {}\n    ````\n- Look for the week."), ("on the line of the number", "1. ```\n   {}\n   ```\n2. Look for the week."),
+                          ("first of all", "```\n{}\n```\nOpen it."), ("windows", "1. Open:\r\n   ```\r\n   {}\r\n   ```\r\n2. Look for the week."),
+                          ("never closed", "1. Open:\n   ```\n   {}")):
+            with self.subTest(how):
+                p = Project()
+                self.addCleanup(p.tmp.cleanup)
+                code, out = p.call("--how-to-use", text.format(address), kind="test", ref="STATE.md", text="Open the folder and say if it is the right one")
+                self.assertEqual(code, 0, out)
+                self.assertIn(f"\n```\n{address}\n```\n", out)  # a block at the margin, and nothing else in it
+                self.assertNotRegex(out, r"Where to try it:\*\* *(1\.|-|`)")  # a list, or a block, begins in a line of its own
+                for step in re.findall(r"(?m)^(?:\d\. |- |)(?:Open.*|Look.*)$", text.replace("\r", "")):
+                    self.assertIn(f"\n{step}\n", out)
+                shown = p.data()["gate"][0]["how_to_use"]["text"]
+                self.assertIn(address, shown.split("\n"))
+                self.assertNotRegex(shown, "```|~~~")
+
+    def test_steps_with_no_block_go_on_in_one_line(self):
+        self.ok(self.p.call("--how-to-use", "Open app/list.html\nand find your name in `C:\\My  lists`. It costs ~5 minutes.", kind="test", ref="STATE.md", text="Open the list"))
+        out = call.chat_text(self.p.root, self.p.events(), self.p.last())
+        self.assertIn("Open app/list.html and find your name in C:\\My  lists. It costs ~5 minutes.", out)
+
+    def test_the_instructions_say_what_a_note_and_an_address_are(self):
+        agents = " ".join(text_of("AGENTS.md").split())
+        for part in ("a note with no choice** (\"only a note, no choice yet\", copied from the page), is a doubt", "the item stays open",
+                     "**Never record it as an answer or a decision**", "**nor choose for them:**", "**A step on their computer brings the whole address**",
+                     "never the way there with arrows", "Check first that it exists", "**\"[no option chosen yet]\" or \"[no answer yet]\"**"):
+            self.assertIn(part, agents)
+        for key in ("no_choice_yet", "no_answer_yet"):  # as the page writes them
+            self.assertIn(state.all_words()["en"][key], agents)
+        self.assertTrue(state.all_words()["en"]["note_only"].startswith("only a note, no choice yet"))
 
 
 class TestYesAndNo(Base):
@@ -1160,14 +1355,14 @@ class TestTheFirstMinutesAsWritten(Base):
         text = text_of("AGENTS.md")
         part = text[text.index(f"\n## {section}"):]
         part = part[:part.index("\n## ", 5)]
-        return [" ".join(x.split()) for x in re.findall(r"`(python tools/(?:events\.py add|call\.py) [^`]+)`", part)]
+        return [" ".join(x.split()) for x in re.findall(r"`(python hatg/kit/tools/(?:events\.py add|call\.py) [^`]+)`", part)]
 
     def run_one(self, line: str, message: str, **ids: int) -> str:
         line = line.replace("<their message>", message).replace("<call>", str(ids.get("call"))).replace("<decision>", str(ids.get("decision")))
         line = line.replace("<the message that opened the session, copied as it arrived>", "Read AGENTS.md and start.").replace("<HH:MM>", "23:59")
         line = re.sub(r"<[^<>]+>", "a list of tasks for the family", line).replace("001-slug", "001-list")
         _, tool, *args = shlex.split(line)
-        module = {"tools/events.py": ev, "tools/call.py": call}[tool]
+        module = {"hatg/kit/tools/events.py": ev, "hatg/kit/tools/call.py": call}[tool]
         code, out = quiet(module.main, ["--root", str(self.p.root), *args])
         self.assertEqual(code, 0, f"{line}\n{out}")
         return out
@@ -1238,11 +1433,11 @@ class TestPackage(unittest.TestCase):
         project.opening()
         for rel in ("data/statement.csv", "STATE_NOTES.md", "JOURNAL.md", "epics/001-x/CONTRACT.md", "roles/my-role.md", ".env", "notes.txt"):
             project.write(rel, "private")
-        names = [p.relative_to(project.root).as_posix() for p in package.files(project.root)]
+        names = [p.relative_to(project.kit).as_posix() for p in package.files(project.kit)]
         self.assertEqual(names, package.FILES)
-        (project.root / "AGENTS.md").unlink()
+        (project.kit / "AGENTS.md").unlink()
         with self.assertRaises(ValueError):
-            package.files(project.root)
+            package.files(project.kit)
 
     def test_the_tests_depend_on_nothing_outside_the_kit(self):
         source = Path(__file__).read_text(encoding="utf-8") + Path(sample.__file__).read_text(encoding="utf-8")
@@ -1376,8 +1571,7 @@ class TestLinks(Base):
         self.assertEqual(data_of(page)["projects"][0]["said"][0]["said"], "</script><script>alert(3)</script>")
 
     def test_a_problem_in_another_project_does_not_hold_this_one(self):
-        other = self.p.root.parent / "other"
-        sample.copy_kit(other)
+        other = sample.copy_kit(places.project_of(self.p.root).parent / "other")
         (other / "MILESTONES.md").write_text("- 2026-13-45 · done · a date that does not exist\n", encoding="utf-8")
         self.p.write("gate.conf", "projects = ../other, ../nothing\n")
         out = self.ok(quiet(gate.main, ["--root", str(self.p.root)]))
@@ -1423,10 +1617,10 @@ class TestWords(Samples):
 
     def test_the_project_chooses_the_language(self):
         root = self.roots["en", "first_day"]
-        self.addCleanup(lambda: (root / "gate.conf").unlink(missing_ok=True))
+        self.addCleanup(lambda: sample.at(root, "gate.conf").unlink(missing_ok=True))
         for conf, lang in (("", "en"), ("lang = pt-BR\n", "pt-BR"), ("lang: PT_br\n", "pt-BR"), ("lang = pt # x\n", "pt-BR"),
                            ("lang = xx\n", "en")):
-            (root / "gate.conf").write_text(conf, encoding="utf-8")
+            sample.at(root, "gate.conf").write_text(conf, encoding="utf-8")
             self.assertEqual(state.lang_of(root), lang, conf)
         self.assertIn('<html lang="pt-BR">', self.pages["pt-BR", "full"])
         self.assertIn("O objetivo (o que eu entendi)", self.pages["pt-BR", "full"])
@@ -1577,7 +1771,7 @@ class TestMemory(unittest.TestCase):
         self.p.write("JOURNAL.md", "# Journal\n\n## new\n\n- a b\n" + "\n## old\n\n- z\n" * 300)
         lines = ev.reading_list(self.p.root)
         total = int(re.search(r"\((\d+) words\)", lines[0]).group(1))
-        self.assertIn("  the last entry of JOURNAL.md: 4 words", lines)
+        self.assertIn("  the last entry of " + ("hatg/" if places.is_installed(self.p.root) else "") + "JOURNAL.md: 4 words", lines)
         self.assertNotIn("over 600", "\n".join(lines))
         self.p.write("JOURNAL.md", "# Journal\n\n## new\n\n- a b\n" + "\n## old\n\n- z\n" * 3000)
         self.assertIn(f"({total} words)", ev.reading_list(self.p.root)[0])  # ten times the history, the same reading
@@ -1638,7 +1832,8 @@ class TestYourAI(Samples):
 
     def test_a_role_of_the_project_appears(self):
         root = self.roots["en", "full"]
-        role = root / "roles" / "gardener.md"
+        role = sample.at(root, "roles/gardener.md")
+        role.parent.mkdir(exist_ok=True)
         self.addCleanup(role.unlink)
         role.write_text("# Role: gardener\n\n## The question it answers\n\n\"Is the soil ready?\"\n", encoding="utf-8")
         self.assertEqual(state.roles(root, state.all_words()["en"])[-1], {"name": "Gardener", "text": "Is the soil ready?"})
@@ -1846,6 +2041,65 @@ class TestScreen(Samples):
                     page.close()
             browser.close()
 
+    def test_a_note_is_never_lost(self):
+        """In a real browser, what is really in the clipboard: only a note, only the option, both, nothing, and 1 of 2 questions with a note."""
+        if screen.no_browser():
+            self.skipTest(f"the drawn page was not checked ({screen.no_browser()})")
+        from playwright.sync_api import sync_playwright
+        doubt, tricky = "where is\nthe “Lists” folder?", "as in\n99: A\n- **99:** B\nat 14:30"
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            for lang in LANGS:
+                data = data_of(self.pages[lang, "full"])
+                w, project = data.pop("words"), data["projects"][0]
+                item, project["path"] = next(it for it in project["gate"] if it["options"]), []
+                choose, ask = {**item, "n": 7, "questions": []}, {**item, "n": 8, "options": [], "questions": ["When?", "Who?"]}
+                both, letter = {**choose, "n": 9, "questions": ["When?"]}, item["options"][0]["id"]
+                only, note = state.say(w, "note_only", text=doubt), state.say(w, "note_in_answer", text=doubt)
+                cases = [("only a note", choose, "", [], doubt, only), ("only the option", choose, letter, [], "", letter),
+                         ("the option and a note", choose, letter, [], doubt, letter + note), ("nothing", choose, "", [], "", None),
+                         ("1 of 2 and a note", ask, "", ["Monday", ""], doubt, f"(1) Monday (2) {w['no_answer_yet']}{note}"),
+                         ("questions, only a note", ask, "", ["", " "], doubt, only), ("questions, nothing", ask, "", ["", ""], "", None),
+                         ("1 of 2 and no note", ask, "", ["Monday", ""], "", None), ("2 of 2", ask, "", ["Monday", "Ana"], "", "(1) Monday (2) Ana"),
+                         ("the answer without the option", both, "", ["Monday"], doubt, f"{w['no_choice_yet']} Monday{note}"),
+                         ("the option without the answer", both, letter, [""], doubt, f"{letter} {w['no_answer_yet']}{note}"),
+                         ("a note with the number of the other item", choose, "", [], tricky, state.say(w, "note_only", text=tricky.replace("99:", "99 :"))),
+                         ("the same, with an answer and no option", both, "", [tricky], tricky, "{} {}{}".format(w["no_choice_yet"], *(
+                             x.replace("99:", "99 :") for x in (tricky, state.say(w, "note_in_answer", text=tricky)))))]
+                path = Path(self.tmp.name) / f"note-{lang}.html"
+                for alone in (True, False):
+                    for name, it, pick, said, text, copied in cases:
+                        with self.subTest(f"{lang}, {name}, {'alone' if alone else 'with others'}"):
+                            project["gate"] = [it] if alone else [it, {**item, "n": 99}]
+                            path.write_text(gate.render(data), encoding="utf-8")
+                            context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+                            page = context.new_page()
+                            page.goto(path.as_uri() + "#gate")
+                            page.evaluate("navigator.clipboard.writeText('as it was')")
+                            card = page.locator(f"#item-{it['n']}")
+                            for i, x in enumerate([*said, text]):
+                                card.locator("textarea").nth(i).fill(x)
+                            if pick:
+                                card.locator(f"input[value={pick}]").check()
+                            card.get_by_role("button", name=w["copy_answer"]).click()
+                            page.wait_for_function("n => document.querySelector(`#item-${n} output`).textContent", arg=it["n"])
+                            shown, got = card.locator("output").text_content(), page.evaluate("navigator.clipboard.readText()")
+                            if copied is None:
+                                self.assertEqual((shown, got), (w["pick_first"] if it["options"] else w["answer_missing"], "as it was"))
+                            else:
+                                copied = copied if alone else f"{it['n']}: {copied}"
+                                self.assertEqual(got.replace("\r\n", "\n"), copied)
+                                self.assertIn(copied, shown)
+                                calls = [{"id": n, "type": "call", "text": "Choose: (A) x; (B) y" if options else "Say"} for n, options in ((it["n"], it["options"]), (99, True))]
+                                missing = "note" if w["note_only"].split("{text}")[0] in copied else "choice" if w["no_choice_yet"] in copied else \
+                                    "answer" if it["options"] and w["no_answer_yet"] in copied else ""
+                                self.assertEqual(ev.still_missing(self.roots[lang, "full"], calls, got, it["n"])[0], missing)
+                                if "99" in text:  # a line of the note is never the answer of the other item
+                                    self.assertEqual(ev.still_missing(self.roots[lang, "full"], calls, got, 99)[0], "" if alone and not missing else missing)
+                            self.assertEqual(card.locator("textarea").last.input_value(), text)  # and it stays written on the page
+                            context.close()
+            browser.close()
+
     def test_what_the_data_has_is_on_the_screen(self):
         reason = screen.no_browser()
         if reason:
@@ -2007,10 +2261,10 @@ class TestBlanksBeforeTheRecord(Base):
         """What the PowerShell of Windows writes when nobody says how."""
         for encoding in ("utf-16", "cp1252"):
             for rel in ("STATE_NOTES.md", "STATE.md", "gate.conf"):
-                (self.p.root / rel).write_text("- Project: a página\n", encoding=encoding)
+                sample.at(self.p.root, rel).write_text("- Project: a página\n", encoding=encoding)
                 out = self.refused(self.p.call(), "nothing was recorded", f"{rel} is not saved as UTF-8", "save it again")
                 self.assertNotIn("codec", out)
-                (self.p.root / rel).unlink()
+                sample.at(self.p.root, rel).unlink()
         self.assertEqual(self.p.events(), [])
         self.p.write("gate.conf", "\ufefflang = pt-BR\n")  # UTF-8 with the mark that Windows puts first
         self.assertEqual(state.lang_of(self.p.root), "pt-BR")
@@ -2306,10 +2560,10 @@ class TestWhatWasRecordedAsSaid(At):
 
     def test_the_commands_of_the_receipt_work_as_written(self):
         """The two lines of the README, with one message really sent and one invented."""
-        lines = re.findall(r"^python tools/(receipt|check)\.py (.+)$", readme(), flags=re.M)
+        lines = re.findall(r"^python (?:hatg/kit/)?tools/(receipt|check)\.py (.+)$", readme(), flags=re.M)
         self.assertEqual([x[0] for x in lines], ["receipt", "check", "check"])
         self.addCleanup(os.chdir, os.getcwd())
-        os.chdir(self.p.root)
+        os.chdir(places.project_of(self.p.root))
         first, second = self.asked(), self.asked(60)
         self.ok(quiet(receipt.main, shlex.split(lines[0][1].replace("<what you sent>", "yes, the first one"))))
         self.said("yes, the first one", first, 400)
@@ -2319,7 +2573,7 @@ class TestWhatWasRecordedAsSaid(At):
         self.assertEqual(code, 1)
         self.assertIn("“yes, the second one too”", out)
         copy = Path(self.p.tmp.name) / "copy"  # the serious way: a copy of the kit the AI does not open
-        sample.copy_kit(copy)
+        sample.copy_kit(copy, sample.OLD)
         os.chdir(copy)
         code, out = quiet(check.main, shlex.split(lines[2][1].replace("<the project folder>", str(self.p.root))))
         self.assertEqual(code, 1)
@@ -2667,7 +2921,7 @@ class TestAsReleased(unittest.TestCase):
 
     def test_the_list_of_the_zip_is_the_whole_kit(self):
         here = [p.relative_to(KIT).as_posix() for p in KIT.rglob("*") if p.is_file() and "__pycache__" not in p.parts]
-        kept_out = ("tools/tests/", "tools/cases.tsv", "tools/run_tests.py", "gate.html", "gate_files/", "measure.db")
+        kept_out = ("tools/tests/", package.LIST_FILE, "tools/cases.tsv", "tools/run_tests.py", "gate.html", "gate_files/", "measure.db")
         self.same(sorted(set(x for x in here if not x.startswith(kept_out)) - set(package.FILES)),
                   "files that are not in the list of tools/package.py (of your project: fine; of the kit: put them there)")
 
@@ -2677,11 +2931,22 @@ class TestAsReleased(unittest.TestCase):
                          if own.get(lang, {}).get(key) != RELEASED_WORDS.get(lang, {}).get(key)),
                   "words of the page (in the kit itself, copy tools/page/words.json to tools/tests/words.json)")
 
+    def test_the_list_of_the_version_has_the_prints_of_these_files(self):
+        """Without it, tools/kit.py installs nothing, and the tests of the installation (test_install.py) do not run."""
+        try:
+            listed = json.loads(text_of(package.LIST_FILE))
+        except (OSError, ValueError):
+            listed = {"files": {}, "version": ""}
+        now = json.loads(package.list_text(KIT))
+        self.same(sorted(rel for rel in {*listed["files"], *now["files"]} if listed["files"].get(rel) != now["files"].get(rel)),
+                  "files that are not as in tools/files.json (in the kit itself, run python tools/package.py --list)")
+        self.assertEqual(listed["version"], ev.KIT_VERSION)
+
     def test_the_kit_is_in_english(self):
         """File names in English, and no Portuguese in what the AI and whoever installs the kit read."""
         portuguese = re.compile(r"\b(?:não|você|projeto|pessoa|quando|também|então|está|são|uma|para)\b", flags=re.I)
         fine = {"templates/FIRST_MESSAGE.pt-BR.md", "templates/SECOND_MESSAGE.pt-BR.md", "tools/page/words.json", "tools/method_words.txt", "tools/tests/sample.py",
-                "tools/tests/words.json", "tools/tests/test_kit.py", "CHANGES.md"}
+                "tools/tests/words.json", "tools/tests/test_kit.py", "tools/tests/test_install.py", "tools/local.py", "CHANGES.md"}
         found = []
         for rel in KIT_FILES:
             self.assertRegex(rel, r"^[A-Za-z0-9_./-]+$")
@@ -2734,14 +2999,14 @@ class TestAKitThatWasChanged(unittest.TestCase):
             write("epics/001-loja/CONTRACT.md", "# Epic 001: a loja\n")
             write("events.jsonl", "")
 
-    def run_inside(self, project: bool, *names: str, encoding: str = "utf-8", more: dict[str, str] | None = None) -> str:
+    def run_inside(self, project: bool, *names: str, letters: str = "utf-8", more: dict[str, str] | None = None) -> str:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "the shop"
             self.changed_kit(root, project)
             for rel, text in (more or {}).items():
                 (root / rel).write_text(text, encoding="utf-8")
-            done = subprocess.run([sys.executable, "tools/run_tests.py", *names], cwd=root, capture_output=True, text=True, encoding=encoding,
-                                  errors="replace", env={**os.environ, INSIDE: "1", "PYTHONIOENCODING": encoding})
+            done = subprocess.run([sys.executable, "tools/run_tests.py", *names], cwd=root, capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", env={**os.environ, INSIDE: "1", "PYTHONIOENCODING": letters})
             self.assertEqual(done.returncode, 0, (done.stdout + done.stderr)[-3000:])
             return done.stdout
 
@@ -2753,20 +3018,22 @@ class TestAKitThatWasChanged(unittest.TestCase):
             self.assertRegex(out, "did not run: .*changed here: .*" + re.escape(said))
         self.assertNotIn("changed here", self.run_inside(True))  # all of them
 
-    def test_a_name_that_the_terminal_cannot_write_does_not_break_the_run(self):
-        """When a program reads the output, as an AI does, Windows often uses cp1252, which has no Japanese and no arrows."""
+    def test_a_name_that_the_letters_of_the_machine_do_not_have_does_not_break_the_run(self):
+        """When a program reads the output, as an AI does, Windows often uses cp1252, which has no Japanese and no arrows. What comes out is UTF-8, and whole."""
         if os.environ.get(INSIDE):
             self.skipTest("already inside")
-        out = self.run_inside(False, "TestAsReleased", encoding="cp1252", more={"docs/計画.md": "# 計画\n", "roles/product.md": "uma pessoa → um papel\n"})
-        self.assertIn("docs/??.md", out)
-        self.assertIn("uma pessoa ? um papel", out)
-        self.assertIn("docs/visão geral.md", out)  # what cp1252 has stays as it is
+        out = self.run_inside(False, "TestAsReleased", letters="cp1252", more={"docs/計画.md": "# 計画\n", "roles/product.md": "uma pessoa → um papel\n"})
+        for said in ("docs/計画.md", "uma pessoa → um papel", "docs/visão geral.md"):
+            self.assertIn(said, out)
 
     def test_only_the_files_of_the_kit_go_to_a_test_project(self):
         project = Project()
         self.addCleanup(project.tmp.cleanup)
-        here = sorted(p.relative_to(project.root).as_posix() for p in project.root.rglob("*") if p.is_file())
+        here = sorted(p.relative_to(project.kit).as_posix() for p in project.kit.rglob("*") if p.is_file())
         self.assertEqual(here, sorted(package.FILES))
+
+
+PATH_OF_A_TOOL = r"(?:hatg/kit/|<(?:new )?kit>/)?tools/([\w./-]+\.py)"  # as the texts of the kit say it, and as in 0.9.x
 
 
 def code_and_prose(text: str) -> tuple[list[str], str]:
@@ -2799,8 +3066,8 @@ def wrong_commands(text: str) -> list[str]:
         return helps[fn, args]
 
     code, prose = code_and_prose(text)
-    found = [(*m, True) for part in code for m in re.findall(r"python3?\s+tools/([\w./-]+\.py)((?:(?!python3?\s+tools/).)*)", part, flags=re.S)]
-    found += [(*m, False) for m in re.findall(r"python3?[ \t]+tools/([\w./-]+\.py)([^`\n)]*)", prose)]
+    found = [(*m, True) for part in code for m in re.findall(rf"python3?\s+{PATH_OF_A_TOOL}((?:(?!python3?\s+(?:hatg|<|tools)).)*)", part, flags=re.S)]
+    found += [(*m, False) for m in re.findall(rf"python3?[ \t]+{PATH_OF_A_TOOL}([^`\n)]*)", prose)]
     for tool, rest, in_code in found:
         if not (TOOLS / tool).is_file():
             out.append(f"tools/{tool} does not exist")
@@ -2813,7 +3080,7 @@ def wrong_commands(text: str) -> list[str]:
                 continue  # its options are those of a subcommand, and here there is none
             words = []
         name = " ".join([f"tools/{tool}", *words])
-        if tool == "check.py" and set(words) - set(check.CHECKS) or tool == "events.py" and words and not help_of(ev.main, *words):
+        if tool == "check.py" and set(words) - set(check.CHECKS) or tool == "kit.py" and in_code and set(words) - {"install", "update", "undo"} or tool == "events.py" and words and not help_of(ev.main, *words):
             out.append(f"{name} does not exist")
             continue
         options = (help_of(ev.main, *words) if tool == "events.py" else help_of(call.main) if tool == "call.py"
@@ -2840,13 +3107,13 @@ class TestRunTests(unittest.TestCase):
 
 class TestKit(unittest.TestCase):
     def test_the_version(self):
-        self.assertEqual(ev.KIT_VERSION, "0.9.3")
+        self.assertEqual(ev.KIT_VERSION, "0.10")
         for rel in ("AGENTS.md", "README.md"):
-            self.assertIn("kit 0.9.3", readme() if rel == "README.md" else text_of(rel))
+            self.assertIn("kit 0.10", readme() if rel == "README.md" else text_of(rel))
 
     def test_every_file_that_is_named_exists(self):
-        for rel in ("AGENTS.md", "README.md", "roles/coordination.md", "measure/MEASURE.md", "gate/GATE.md"):
-            for name in re.findall(r"`((?:tools|templates|roles|gate|measure)/[\w./-]+\.\w+)`", text_of(rel)):
+        for rel in ("AGENTS.md", "README.md", "INSTALL.md", "roles/coordination.md", "measure/MEASURE.md", "gate/GATE.md", "gate/CYCLE.md", "gate/PAGE.md"):
+            for name in re.findall(r"`(?:hatg/kit/)?((?:tools|templates|roles|gate|measure)/[\w./-]+\.\w+)`", text_of(rel)):
                 self.assertTrue((KIT / name).is_file(), f"{rel}: {name}")
 
     def test_the_commands_in_the_texts_are_valid(self):
@@ -2856,7 +3123,7 @@ class TestKit(unittest.TestCase):
 
     def test_the_next_word_of_a_sentence_is_not_a_subcommand(self):
         """A project that writes its own rules in AGENTS.md, with no backticks, has broken nothing."""
-        for fine in ("Rode python tools/check.py antes de parar.", "Run python tools/check.py before you stop, and `git status`.",
+        for fine in ("Rode python tools/check.py antes de parar.", "Rode python hatg/kit/tools/check.py antes de parar.", "Run python tools/check.py before you stop, and `git status`.",
                      "Rode python tools/events.py e leia.", "- use python tools/events.py to see --everything", "Veja `AGENTS.md`: python3 tools/check.py antes."):
             self.assertEqual(wrong_commands(fine), [], fine)
         for wrong in ("Rode `python tools/check.py antes` de parar.", "Rode `python tools/events.py e leia`."):
@@ -2876,6 +3143,9 @@ class TestKit(unittest.TestCase):
                            ("Run python tools/gates.py before you stop.", "tools/gates.py does not exist"),
                            ("Run python tools/check.py before --rooot x", "tools/check.py has no option --rooot"),
                            ("Then python tools/events.py add --reasons x", "tools/events.py add has no option --reasons"),
+                           ("`python hatg/kit/tools/events.py resumo`", "tools/events.py resumo does not exist"),
+                           ("```\npython <kit>/tools/kit.py instal --project .\n```", "tools/kit.py instal does not exist"),
+                           ("`python <new kit>/tools/kit.py update --projects .`", "tools/kit.py update has no option --projects"),
                            ("(python tools/call.py --kind test ...)", "tools/call.py has no option --kind")):
             self.assertEqual(wrong_commands(text), [said], text)
         for fine in ("`python tools/events.py add --type stage_end --role <role> --text \"what --this means\"`", "`python3 tools/check.py person --root x`",

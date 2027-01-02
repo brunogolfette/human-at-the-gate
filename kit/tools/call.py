@@ -40,6 +40,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check  # noqa: E402
 import events as ev  # noqa: E402
 import gate  # noqa: E402
+import local  # noqa: E402
+import places  # noqa: E402
 import reading  # noqa: E402
 import sizes  # noqa: E402
 import state  # noqa: E402
@@ -61,21 +63,24 @@ def clean(value: str | None) -> str:
 def changed_promises(root: Path) -> tuple[str, list[str]] | None:
     """(the template, the lines of its list that OPENING.md does not have, word for word). Those lines are promises (what waits for
     a yes, the money, the passwords): reworded, one of them once came out saying the opposite. Only for a message made from a
-    template of the kit: one that has its question, or at least one of its lines."""
-    def flat(text: str) -> str:
-        return " ".join(text.replace("**", "").split())
-
-    opening = flat(state.read(root / state.OPENING_FILE) or "")
-    for path in sorted((root / "templates").glob("FIRST_MESSAGE*.md")):
-        block = re.search(r"^```[^\n]*\n(.*?)^```", state.read(path) or "", flags=re.S | re.M)
-        question = re.search(r"^\*\*(.+?)\*\*$", block.group(1), flags=re.M) if block else None
-        if not question:
+    template of the kit: one that has its question, or at least one of its lines. The person's own version of a template of the kit
+    (hatg/local/templates/), with whatever shape or name, may change the question and the rest, never the promises."""
+    whole = state.read(root / state.OPENING_FILE) or ""
+    opening = " ".join(whole.replace("**", "").split())
+    for path, mine in local.first_messages(root):
+        kits = local.first_message(state.read(path) or "")
+        if not kits:
             continue
-        lines = [flat(x[2:]) for x in block.group(1).splitlines() if x.startswith("- ")]
-        # the hour in any form: "18:00", "18h", "6 p.m.", "às 18.00 (Rome time)"
-        lost = [x for x in lines if not re.search(
-            re.escape(x).replace("as\\ HH:MM", "HH:MM").replace("HH:MM\\.", r".{0,12}?\d.{0,25}?"), opening, flags=re.I)]
-        if flat(question.group(1)) in opening or len(lost) < len(lines):
+        question, lines = kits
+
+        def missing(promises: list[str]) -> list[str]:
+            # the hour in any form: "18:00", "18h", "6 p.m.", "às 18.00 (Rome time)"
+            return [x for x in promises if not re.search(
+                re.escape(x).replace("as\\ HH:MM", "HH:MM").replace("HH:MM\\.", r".{0,12}?\d.{0,25}?"), opening, flags=re.I)]
+
+        lost = missing(lines)
+        made_from_it = question in opening or len(lost) < len(lines) or any(local.made_from(whole, state.read(x) or "") for x in mine)
+        if made_from_it:
             return (path.name, lost) if lost else None
     return None
 
@@ -86,6 +91,8 @@ def build_call(root: Path, events: list[dict], args: argparse.Namespace) -> dict
         raise ev.NotRun("--text is empty")
     if len(text) > ev.MAX_TEXT:
         raise ev.NotRun(f"--text has {len(text)} characters; the most is {ev.MAX_TEXT}")
+    if args.ref:
+        args.ref = places.given(root, args.ref, "--ref")
     if not args.ref or not (root / args.ref).exists():
         raise ev.NotRun("every call points to the file that proves it: --ref <a file that exists>")
     changed = changed_promises(root) if args.ref == state.OPENING_FILE else None
@@ -132,19 +139,18 @@ def build_call(root: Path, events: list[dict], args: argparse.Namespace) -> dict
                         "fill it yet, and run the same command again: " + "; ".join(missing)
                         + ". (Not a blank? In a file, put it between backticks; in the call, say it in other words.)")
     shown = []
-    for rel in args.show or []:
-        path = (root / rel).resolve()
-        try:
-            path.relative_to(root.resolve())
-        except ValueError:
-            raise ev.NotRun(f"--show {rel}: the file must be in the project folder") from None
+    for given in args.show or []:
+        rel = places.given(root, given, "--show")
+        path = root / rel
+        if not places.inside(root, rel):
+            raise ev.NotRun(f"--show {given}: the file must be in the project folder")
         if not path.is_file():
             raise ev.NotRun(f"--show {rel}: the file does not exist")
         if path.suffix.lower() not in gate.SHOW_SUFFIXES:
             raise ev.NotRun(f"--show {rel}: only text files ({', '.join(gate.SHOW_SUFFIXES)})")
         if state.read(path) is None:
             raise ev.NotRun(f"--show {rel}: the file is not UTF-8 text")
-        shown.append(path.relative_to(root.resolve()).as_posix())
+        shown.append(rel if places.is_installed(root) else path.resolve().relative_to(root.resolve()).as_posix())
     running = ev.running_stages(events)
     now = clean(args.now) or ("waiting for the person: " + text + (
         "; under way: " + ", ".join(f"{r['stage']} ({r['role']})" for r in running) if running else ""))
@@ -165,7 +171,7 @@ def build_call(root: Path, events: list[dict], args: argparse.Namespace) -> dict
     if args.type == "stop":
         optional.update({"what_happened": clean(args.what_happened), "note": clean(args.note)})
     call.update({k: v for k, v in optional.items() if v})
-    gate.render(gate.page_data(root, events + [call], [], {}, ev.now()))  # a page that cannot be written: not recorded
+    gate.render(gate.page_data(root, events + [call], [], {}, ev.now()), root)  # a page that cannot be written: not recorded
     return call
 
 
@@ -227,7 +233,7 @@ def chat_item(root: Path, w: dict, it: dict, call: dict, alone: bool) -> list[st
     if it["context"]:
         out.append("\n".join(bullets(it["context"])) if len(it["context"]) > 1 else it["context"][0])
     if it.get("how_to_use"):
-        out.append(state.say(w, "chat_try", text=" ".join(it["how_to_use"]["text"].split())))
+        out.append(state.say(w, "chat_try", text=reading.steps(call["how_to_use"])[1]))
     for path in call.get("show") or [] if it.get("shown") else []:
         out += chat_shown(root, w, path)
     if it.get("checked"):
@@ -277,8 +283,7 @@ def opening_text(root: Path) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="replace")
+    places.speak_utf8()
     parser = argparse.ArgumentParser(description="Calls the person, with the snapshot and the page rebuilt.")
     parser.add_argument("--root")
     parser.add_argument("--role", required=True, choices=[r for r in ev.ROLES if r != "person"],
@@ -312,7 +317,7 @@ def main(argv: list[str] | None = None) -> int:
     except SystemExit as error:
         return 0 if error.code == 0 else 2
     try:
-        root = Path(args.root).resolve() if args.root else ev.find_root()
+        root = places.root_from(args.root) if args.root else ev.find_root()
         events, problems = ev.read_events(root)
         if problems:
             raise ev.NotRun("; ".join(problems))
@@ -324,6 +329,7 @@ def main(argv: list[str] | None = None) -> int:
     code = gate.main(["--root", str(root), "--quiet"])
     print(chat_text(root, ev.read_events(root)[0], call))
     print("\n" + AI_ONLY)
+    print(f"This is call #{call['id']}: --answers {call['id']}, and \"- Open calls: #{call['id']}\" in STATE_NOTES.md.")
     if state.is_opening(call):
         print(OPENING_LINE)
     for note in size_notes(root, args) + gate.LEFT_OUT:
@@ -332,7 +338,7 @@ def main(argv: list[str] | None = None) -> int:
     if code != 0:
         print(f"Careful: the call is recorded (#{call['id']}), so do not call again. Something of the method did not pass. This is "
               "for you, not for the person: on the page it is only in Reports, in the part for whoever looks after the method. "
-              "Fix it and run python tools/gate.py:")
+              f"Fix it and run {places.command('gate.py')}:")
         for result in check.run(root):
             if result.code == 1:
                 print("  " + result.line())
